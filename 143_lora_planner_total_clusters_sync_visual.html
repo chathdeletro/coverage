@@ -1,0 +1,4365 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>LoRa Planner - Heatmap contínuo em grid</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+<link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css"/>
+<link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css"/>
+
+<style>
+  html, body { height:100%; margin:0; font-family:Arial, Helvetica, sans-serif; color:#1f2937; background:#eef2f7; overflow:hidden; }
+  #app { display:grid; grid-template-columns:320px minmax(0, 1fr) 300px; grid-template-rows:minmax(0, 1fr) auto; height:100vh; }
+  #sidebar { grid-column:1; grid-row:1 / span 2; width:auto; background:linear-gradient(180deg, #f8fafc 0%, #f1f5f9 100%); border-right:1px solid #dbe3ef; padding:12px; overflow-y:auto; }
+  #rightbar { grid-column:3; grid-row:1 / span 2; width:auto; background:linear-gradient(180deg, #f8fafc 0%, #f1f5f9 100%); border-left:1px solid #dbe3ef; padding:12px; overflow-y:auto; }
+  #centerPanel { grid-column:2; grid-row:1 / span 2; display:grid; grid-template-rows:minmax(0, 1fr) auto; min-width:0; min-height:0; background:#eef2f7; }
+  #map { grid-row:1; min-height:0; }
+  h1 { margin:0 0 10px 0; font-size:15px; color:#0f172a; letter-spacing:.2px; }
+  h2 { margin:0 0 7px 0; font-size:11px; color:#0f172a; letter-spacing:.2px; }
+  .card {
+    background:#ffffff;
+    border:1px solid #d9e2ef;
+    border-radius:14px;
+    padding:9px;
+    margin-bottom:9px;
+    box-shadow:0 4px 14px rgba(15, 23, 42, 0.05);
+  }
+  .group-box {
+    border:1px solid #e4e9f2;
+    border-radius:10px;
+    padding:8px;
+    background:#fbfdff;
+    margin-bottom:8px;
+  }
+  .row { margin-bottom:6px; }
+  label { display:block; font-size:10px; color:#475569; margin-bottom:4px; font-weight:600; }
+  input, select, button {
+    width:100%;
+    padding:6px 8px;
+    border:1px solid #cfd8e6;
+    border-radius:9px;
+    font-size:11px;
+    box-sizing:border-box;
+    background:#fff;
+    color:#111827;
+  }
+  input:focus, select:focus {
+    outline:none;
+    border-color:#7c6cff;
+    box-shadow:0 0 0 3px rgba(124,108,255,0.12);
+  }
+  button {
+    cursor:pointer;
+    background:#7c6cff;
+    color:white;
+    border:none;
+    font-weight:600;
+    transition:transform .05s ease, opacity .2s ease, box-shadow .2s ease;
+    box-shadow:0 2px 8px rgba(124,108,255,0.25);
+    margin-bottom:6px;
+  }
+  button:hover { opacity:.96; }
+  button:active { transform:translateY(1px); }
+  button.secondary { background:#e8eefb; color:#1f4a9b; box-shadow:none; border:1px solid #cfdbf8; }
+  button.success { background:#16a34a; box-shadow:0 2px 8px rgba(22,163,74,0.20); }
+  button.danger { background:#dc2626; box-shadow:0 2px 8px rgba(220,38,38,0.18); }
+  .small, .compact-note { font-size:9px; color:#64748b; line-height:1.35; }
+  .compact-note { background:#f8fafc; border:1px dashed #d7e0ee; padding:6px 7px; border-radius:8px; }
+  .hint { padding:6px 8px; background:#fff8e6; border:1px solid #f1ddb0; color:#725200; border-radius:8px; font-size:9px; line-height:1.35; }
+  .status { padding:6px 8px; background:#eef8ee; border:1px solid #cce7cc; color:#2d6a2d; border-radius:8px; font-size:10px; margin-top:8px; display:none; }
+  .grid-2 { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+  .section-title { margin:0 0 6px 0; font-size:10px; color:#334155; font-weight:bold; text-transform:uppercase; letter-spacing:.35px; }
+  .check-row { display:flex; align-items:center; gap:6px; font-size:10px; color:#334155; margin-bottom:6px; }
+  .check-row input { width:auto; margin:0; }
+  .list {
+    max-height:210px;
+    overflow:auto;
+    border:1px solid #e2e8f0;
+    border-radius:10px;
+    background:#fff;
+  }
+  .item { padding:7px 8px; border-bottom:1px solid #eef2f7; font-size:10px; }
+  .item:last-child { border-bottom:none; }
+  .pill {
+    display:inline-block;
+    background:#eef4ff;
+    color:#1f4a9b;
+    padding:2px 6px;
+    border-radius:999px;
+    font-size:9px;
+    margin-top:3px;
+    margin-right:3px;
+    border:1px solid #dbe6ff;
+  }
+  .summary-box {
+    background:linear-gradient(180deg,#f8fbff 0%,#eef5ff 100%);
+    border:1px solid #cfe0ff;
+    border-radius:12px;
+    padding:9px;
+    font-size:9px;
+    line-height:1.5;
+    color:#24406f;
+  }
+  .stats-grid { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:6px; }
+  .stat-chip {
+    background:#ffffff;
+    border:1px solid #dbe7fb;
+    border-radius:10px;
+    padding:8px;
+    box-shadow:0 1px 4px rgba(15,23,42,0.04);
+  }
+  .stat-label { font-size:8px; color:#64748b; text-transform:uppercase; letter-spacing:.3px; }
+  .stat-value { font-size:14px; font-weight:700; color:#0f172a; margin-top:2px; }
+  .stat-sub { font-size:8px; color:#475569; margin-top:2px; }
+  .mini-divider { height:1px; background:#dbe7fb; margin:7px 0; }
+  .stats-title { font-size:10px; font-weight:700; color:#1e3a8a; margin-bottom:4px; }
+  .inline-actions { display:flex; gap:6px; margin-top:6px; }
+  .inline-actions button { margin-bottom:0; padding:5px 6px; font-size:9px; }
+  .legend-box { font-size:9px; }
+  .legend-item { display:flex; gap:8px; align-items:center; margin-bottom:8px; }
+  .legend-marker { width:16px; height:20px; position:relative; }
+  .legend-marker .head { width:14px; height:14px; background:#4f46e5; border-radius:50%; margin:auto; box-shadow:0 0 0 2px rgba(255,255,255,.8) inset; }
+  .legend-marker .tail { width:2px; height:6px; background:#4f46e5; margin:0 auto; }
+  .progress-wrap {
+    margin-top:8px;
+    padding:8px;
+    background:#f8fbff;
+    border:1px solid #dce8f7;
+    border-radius:10px;
+  }
+  .progress-bar {
+    width:100%;
+    height:10px;
+    background:#e8eef7;
+    border-radius:999px;
+    overflow:hidden;
+    border:1px solid #d9e2ef;
+  }
+  .progress-fill {
+    height:100%;
+    width:0%;
+    background:linear-gradient(90deg, #7c6cff 0%, #22c55e 100%);
+    transition:width .2s ease;
+  }
+  .progress-text { margin-top:5px; font-size:9px; color:#35507a; }
+  .range-value { font-size:9px; color:#35507a; margin-top:3px; }
+  .histogram {
+    display:flex;
+    align-items:flex-end;
+    gap:8px;
+    min-height:110px;
+    padding:8px 4px 4px 4px;
+    overflow-x:auto;
+  }
+  .hist-bar-wrap { display:flex; flex-direction:column; align-items:center; min-width:38px; }
+  .hist-count { font-size:8px; color:#334155; margin-bottom:4px; }
+  .hist-bar {
+    width:24px;
+    border-radius:8px 8px 0 0;
+    border:1px solid rgba(0,0,0,0.06);
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.35);
+  }
+  .hist-label { font-size:8px; color:#475569; margin-top:5px; text-align:center; line-height:1.2; }
+  .zone-row { display:flex; gap:6px; align-items:center; margin-top:6px; }
+  .zone-chip { display:inline-block; padding:2px 6px; border-radius:999px; font-size:8px; color:#fff; }
+  .endpoint-dot {
+    width:10px; height:10px; border-radius:50%;
+    border:1px solid rgba(255,255,255,0.95);
+    box-shadow:0 0 0 1px rgba(0,0,0,0.18);
+  }
+  .marker-cluster-small, .marker-cluster-medium, .marker-cluster-large { background:rgba(124,108,255,0.18); }
+  .marker-cluster-small div, .marker-cluster-medium div, .marker-cluster-large div {
+    background:rgba(124,108,255,0.72); color:#fff; font-size:10px; font-weight:bold;
+  }
+  .leaflet-popup-content-wrapper { border-radius:12px; }
+  .leaflet-control-zoom a { border-radius:10px !important; }
+
+  .subcard {
+    border:1px solid #dbe3ef;
+    border-radius:12px;
+    background:linear-gradient(180deg,#fcfdff 0%,#f7faff 100%);
+    padding:8px;
+    margin-top:8px;
+  }
+  .subcard-header {
+    margin:-8px -8px 8px -8px;
+    padding:8px 9px;
+    border-bottom:1px solid #dde6f5;
+    border-radius:12px 12px 0 0;
+    font-size:10px;
+    font-weight:700;
+    text-transform:uppercase;
+    letter-spacing:.35px;
+    color:#334155;
+    background:linear-gradient(180deg,#f7faff 0%,#eef4ff 100%);
+  }
+  .subcard.cluster-subcard .subcard-header {
+    color:#27467c;
+  }
+  .subcard.gateway-subcard .subcard-header {
+    color:#215c3c;
+    background:linear-gradient(180deg,#f8fcf9 0%,#edf8f1 100%);
+    border-bottom-color:#d7ebdf;
+  }
+  .stack-compact button:last-child { margin-bottom:0; }
+
+
+  #footerStatusBar {
+    grid-row:2;
+    position: static;
+    z-index: auto;
+    background: rgba(255,255,255,0.98);
+    border: 1px solid #d9e2ef;
+    border-radius: 14px 14px 0 0;
+    box-shadow: 0 -4px 18px rgba(15,23,42,0.08);
+    padding: 8px 10px 6px 10px;
+    box-sizing: border-box;
+    min-height: 86px;
+    overflow: hidden;
+    margin: 0;
+  }
+  #footerStatusTop {
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    gap:10px;
+    margin-bottom:6px;
+  }
+  #footerStatusTitle {
+    font-size: 10px;
+    font-weight: 700;
+    color:#334155;
+    text-transform: uppercase;
+    letter-spacing:.35px;
+  }
+  #footerStatusMessage {
+    font-size: 11px;
+    color:#0f172a;
+    flex:1;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  #footerStatusMeta {
+    font-size: 10px;
+    color:#64748b;
+    min-width: 90px;
+    text-align:right;
+  }
+  #footerStatusProgress {
+    width:100%;
+    height:10px;
+    background:#e8eef7;
+    border-radius:999px;
+    overflow:hidden;
+    border:1px solid #d9e2ef;
+  }
+  #footerStatusFill {
+    height:100%;
+    width:0%;
+    background:linear-gradient(90deg,#7c6cff 0%, #22c55e 100%);
+    transition:width .2s ease;
+  }
+  #footerStatusDetails {
+    margin-top:5px;
+    font-size:10px;
+    color:#475569;
+    white-space: normal;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    line-height:1.35;
+    min-height: 26px;
+  }
+  .footer-status-detail-grid { display:grid; grid-template-columns:repeat(4, minmax(80px, 1fr)); gap:8px; }
+  .footer-status-item { background:#f8fbff; border:1px solid #dce8f7; border-radius:8px; padding:4px 6px; }
+  .footer-status-item b { display:block; font-size:9px; color:#334155; margin-bottom:2px; }
+  .footer-status-item span { font-size:10px; color:#0f172a; }
+  #footerStatusActions { display:flex; align-items:center; gap:6px; }
+  #btnFooterCancelEndpointImport, #btnFooterCancelClusterGeneration, #btnFooterCancelGridCoverage { display:none; margin:0; padding:5px 10px; font-size:10px; min-height:auto; width:auto; }
+  #gridProgressWrap { display:none !important; visibility:hidden !important; height:0 !important; overflow:hidden !important; margin:0 !important; padding:0 !important; border:0 !important; }
+  #btnCancelGridCoverage { display:none !important; }
+  .cluster-subcard .subcard-header, .gateway-subcard .subcard-header { text-transform: uppercase; letter-spacing:.35px; }
+
+  @media (max-width: 1280px) {
+    #app { grid-template-columns:290px minmax(0, 1fr) 270px; }
+  }
+
+/* v127 - barra superior vazia fixa no topo */
+#centerPanel {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto !important;
+  min-width: 0;
+  min-height: 0;
+  background: #eef2f7;
+}
+#topStatusRevealZone{ display:none; }
+/* v128 - barra superior no estilo da barra inferior */
+#topStatusBar{
+  grid-row: 1;
+  position: sticky;
+  top: 0;
+  z-index: 610;
+  margin: 0;
+  min-height: 26px;
+  height: 26px;
+  border: 0;
+  border-bottom: 1px solid #cfd7e6;
+  border-radius: 0;
+  background: #f7f8fb;
+  box-shadow: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 10px;
+  font-size: 12px;
+}
+#topStatusBar .top-status-left,
+#topStatusBar .top-status-right{
+  min-height: 0;
+  font-size: 11px;
+  color: #6b7280;
+  line-height: 1;
+}
+#topStatusBar .top-status-handle{
+  display: none;
+}
+#map{
+  grid-row: 2 !important;
+  min-height: 0;
+}
+#footerStatusBar{
+  grid-row: 3 !important;
+}
+
+
+/* v130 - parâmetros LoRa na barra superior sem alterar layout base */
+#topStatusBar{
+  min-height: 62px;
+  height: auto;
+  align-items: flex-start;
+  padding: 6px 10px;
+  gap: 8px;
+}
+#topStatusBar .top-status-left{
+  display:flex;
+  align-items:flex-start;
+  gap:10px;
+  flex:1 1 auto;
+  min-width:0;
+}
+#topStatusBar .top-status-title{
+  font-size:11px;
+  font-weight:700;
+  color:#1f3b6e;
+  white-space:nowrap;
+  padding-top:4px;
+}
+#topStatusBar .top-lora-grid{
+  display:grid;
+  grid-template-columns: repeat(7, minmax(88px, 1fr));
+  gap:6px 8px;
+  flex:1 1 auto;
+  min-width:0;
+}
+#topStatusBar .top-lora-item{
+  display:flex;
+  flex-direction:column;
+  gap:2px;
+  min-width:0;
+}
+#topStatusBar .top-lora-item label{
+  font-size:10px;
+  line-height:1.1;
+  color:#334155;
+  font-weight:600;
+}
+#topStatusBar .top-lora-item input,
+#topStatusBar .top-lora-item select{
+  width:100%;
+  min-width:0;
+  height:24px;
+  box-sizing:border-box;
+  border:1px solid #cfd7e6;
+  border-radius:6px;
+  background:#fff;
+  padding:2px 6px;
+  font-size:11px;
+}
+#topStatusBar .top-status-right{
+  display:none;
+}
+#topStatusBar .top-status-handle{
+  display:none;
+}
+#gatewayTopBarCard,
+#endpointTopBarCard{
+  display:none;
+}
+@media (max-width: 1500px){
+  #topStatusBar .top-lora-grid{
+    grid-template-columns: repeat(4, minmax(88px, 1fr));
+  }
+}
+
+
+/* v131 - configuração geral na barra superior */
+#configGeralTopBarCard{
+  display:none;
+}
+#topStatusBar .top-lora-grid{
+  grid-template-columns: repeat(11, minmax(88px, 1fr));
+}
+@media (max-width: 1800px){
+  #topStatusBar .top-lora-grid{
+    grid-template-columns: repeat(6, minmax(88px, 1fr));
+  }
+}
+@media (max-width: 1400px){
+  #topStatusBar .top-lora-grid{
+    grid-template-columns: repeat(4, minmax(88px, 1fr));
+  }
+}
+
+
+/* v132 - card interno na barra superior */
+#topStatusBar{
+  padding: 6px 8px;
+  background: #f7f8fb;
+}
+#topStatusBar .top-status-left{
+  width: 100%;
+  display: flex;
+  align-items: stretch;
+}
+#topStatusBar .top-lora-card{
+  width: 100%;
+  background: #ffffff;
+  border: 1px solid #d8dfeb;
+  border-radius: 10px;
+  padding: 8px 10px;
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  box-sizing: border-box;
+}
+#topStatusBar .top-status-title{
+  display: flex;
+  align-items: center;
+  min-height: 24px;
+  padding-right: 2px;
+}
+#topStatusBar .top-lora-grid{
+  display: grid;
+  grid-template-columns: repeat(11, minmax(88px, 1fr));
+  gap: 6px 8px;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+#topStatusBar .top-lora-item{
+  background: #f9fbff;
+  border: 1px solid #e1e7f2;
+  border-radius: 8px;
+  padding: 5px 6px;
+}
+#topStatusBar .top-lora-item label{
+  display: block;
+  margin-bottom: 4px;
+  font-size: 10px;
+  line-height: 1.1;
+  color: #31435f;
+  font-weight: 700;
+}
+#topStatusBar .top-lora-item input,
+#topStatusBar .top-lora-item select{
+  background: #ffffff;
+}
+@media (max-width: 1800px){
+  #topStatusBar .top-lora-grid{
+    grid-template-columns: repeat(6, minmax(88px, 1fr));
+  }
+}
+@media (max-width: 1400px){
+  #topStatusBar .top-lora-grid{
+    grid-template-columns: repeat(4, minmax(88px, 1fr));
+  }
+}
+
+
+/* v133 - card de resumo no topo do menu direito */
+#rightTopSummaryCard{
+  margin-bottom:12px;
+}
+#rightTopSummaryContent > button{
+  width:100%;
+  margin-bottom:8px;
+}
+#leftSummaryPlaceholder{
+  display:none !important;
+}
+
+
+/* v138 - restaura fontes ocultas para barra superior e resumo */
+#hiddenTopBarSources{
+  display:none !important;
+}
+
+
+/* v139 - card superior com cantos superiores retos e inferiores arredondados */
+#topStatusBar .top-lora-card{
+  border-radius: 0 0 10px 10px !important;
+}
+
+
+/* v140 - card superior ocupando toda a barra */
+#topStatusBar{
+  padding: 0 !important;
+}
+#topStatusBar .top-status-left{
+  width: 100% !important;
+  flex: 1 1 auto !important;
+}
+#topStatusBar .top-lora-card{
+  width: 100% !important;
+  max-width: none !important;
+  margin: 0 !important;
+  border-left: 0 !important;
+  border-right: 0 !important;
+  box-sizing: border-box !important;
+}
+
+</style>
+
+</head>
+<body>
+<div id="app">
+  <div id="sidebar">
+    <h1>LoRa Planner - Heatmap contínuo em grid</h1>
+
+    
+<div class="card">
+  <h2>Projeto / Gateways / Endpoints</h2>
+
+  <div class="group-box">
+    <div class="section-title">Projeto</div>
+    <div class="small" style="margin-bottom:6px;">Salve ou limpe o trabalho atual.</div>
+    <button id="btnExportJson">Exportar projeto em JSON</button>
+    <button id="btnClearAll" class="danger">Limpar tudo</button>
+  </div>
+
+  <div class="group-box">
+    <div class="section-title">Gateways</div>
+    <div class="small" style="margin-bottom:6px;">Adição manual ou importação por arquivo.</div>
+    <button id="btnAddGateway" style="margin-bottom:4px;">Adicionar gateway no mapa</button>
+    <div class="row">
+      <input type="file" id="gatewayFileInput" accept=".json,.kml,.kmz">
+    </div>
+    <div class="small" style="margin-top:4px;">Importação: JSON • KML • KMZ</div>
+  </div>
+
+  <div class="group-box">
+    <div class="section-title">Endpoints</div>
+    <div class="small" style="margin-bottom:6px;">Adição manual ou importação por arquivo.</div>
+    <button id="btnAddPoint" style="margin-bottom:4px;">Adicionar endpoint no mapa</button>
+    <div class="row">
+      <input type="file" id="endpointFileInput" accept=".csv,.kml,.kmz,.json">
+    </div>
+    <div class="small" style="margin-top:4px;">Importação: CSV • JSON • KML • KMZ</div>
+
+    <div class="progress-wrap" id="endpointImportProgressWrap" style="display:none !important;"></div>
+    <div id="endpointImportProgressFill" style="display:none;"></div>
+    <div id="endpointImportProgressText" style="display:none;">Preparando importação...</div>
+    <div id="endpointImportStatsBox" style="display:none;">Aguardando arquivo...</div>
+    <button id="btnCancelEndpointImport" class="danger" style="display:none;">Cancelar importação</button>
+  </div>
+</div>
+
+    <div class="card">
+      <h2>Geração de Clusters/Gateways</h2>
+
+      <div class="subcard cluster-subcard">
+        <div class="subcard-header">Clusters</div>
+        <div class="grid-2">
+          <div class="row">
+            <label for="clusterDistanceM">Distância do agrupamento (m)</label>
+            <input type="number" id="clusterDistanceM" value="1200" min="100" step="100">
+          </div>
+          <div class="row">
+            <label for="maxSuggestedGateways">Máx. clusters sugeridos</label>
+            <input type="number" id="maxSuggestedGateways" value="5" min="1" step="1">
+          </div>
+        </div>
+        <div class="grid-2">
+          <div class="row">
+            <label for="clusterFromGatewayMode">Clusters por gateway</label>
+            <select id="clusterFromGatewayMode">
+              <option value="distance" selected>Por distância</option>
+              <option value="coverage">Por melhor cobertura estimada + relevo</option>
+            </select>
+          </div>
+          <div class="row">
+            <label>&nbsp;</label>
+            <button id="btnGenerateClusters" class="secondary">Gerar clusters</button>
+          </div>
+        </div>
+        <button id="btnGenerateClustersFromGateways" class="secondary">Gerar clusters por gateways</button>
+        <button id="btnToggleClusterSelect" class="secondary">Selecionar clusters</button>
+        <button id="btnMergeSelectedClusters" class="success">Unir clusters selecionados</button>
+        <button id="btnIncludeSelectedClusters" class="secondary">Desenhar / fechar cluster</button>
+        <button id="btnExcludeSelectedClusters" class="danger">Excluir clusters selecionados</button>
+        <label class="check-row"><input type="checkbox" id="chkDeleteClusterEndpoints"> Excluir também os endpoints do cluster</label>
+        <button id="btnUndoClusterMerge" class="secondary">Desfazer última união</button>
+        <button id="btnClearClusters" class="secondary">Limpar clusters</button>
+      </div>
+
+      <div class="subcard gateway-subcard">
+        <div class="subcard-header">Gateways sugeridos</div>
+        <div class="grid-2">
+          <div class="row">
+            <label for="searchRadiusM">Raio de busca local (m)</label>
+            <input type="number" id="searchRadiusM" value="400" min="100" step="100">
+          </div>
+          <div class="row">
+            <label for="searchStepM">Passo da busca (m)</label>
+            <input type="number" id="searchStepM" value="150" min="25" step="25">
+          </div>
+        </div>
+        <div class="grid-2">
+          <div class="row">
+            <label for="optimizationSampleSize">Máx. endpoints por cluster</label>
+            <input type="number" id="optimizationSampleSize" value="80" min="20" step="10">
+          </div>
+          <div class="row">
+            <label for="optimizationMode">Modo da sugestão</label>
+            <select id="optimizationMode">
+              <option value="rapido" selected>Rápido</option>
+              <option value="completo">Completo</option>
+            </select>
+          </div>
+        </div>
+        <div class="row">
+          <label for="gatewayPriorityMode">Prioridade da escolha</label>
+          <select id="gatewayPriorityMode">
+            <option value="equilibrado">Equilibrado</option>
+            <option value="altitude" selected>Priorizar altitude</option>
+            <option value="cobertura">Priorizar cobertura</option>
+          </select>
+        </div>
+        <button id="btnSuggestGateways" class="success">Gerar gateways a partir dos clusters</button>
+        <button id="btnClearSuggestedGateways" class="secondary">Remover gateways sugeridos</button>
+      </div>
+
+      <div class="small">
+        A ferramenta agrupa os endpoints por proximidade e testa posições candidatas ao redor do grupo para encontrar o melhor ponto técnico.
+      </div>
+      <div id="gatewaySuggestStats" class="summary-box" style="margin-top:8px;">
+        Aguardando geração de clusters ou sugestão automática.
+      </div>
+      <div class="progress-wrap" id="clusterProgressWrap" style="display:none; visibility:hidden; height:0; overflow:hidden; margin:0; padding:0; border:0;">
+        <div class="progress-bar"><div class="progress-fill" id="clusterProgressFill"></div></div>
+        <div class="progress-text" id="clusterProgressText">Preparando geração de clusters...</div>
+        <button id="btnCancelClusterGeneration" class="danger" style="margin-top:6px; display:none;">Cancelar clusters</button>
+      </div>
+      <div class="progress-wrap" id="gatewaySuggestProgressWrap" style="display:none;">
+        <div class="progress-bar"><div class="progress-fill" id="gatewaySuggestProgressFill"></div></div>
+        <div class="progress-text" id="gatewaySuggestProgressText">Preparando sugestão automática...</div>
+        <button id="btnCancelGatewaySuggest" class="danger" style="margin-top:6px;">Cancelar geração</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Clutter</h2>
+      <div class="group-box">
+        <div class="section-title">Clutter automático por mapa (OSM)</div>
+        <div class="grid-2">
+          <div class="row">
+            <label for="clutterMode">Modo de clutter</label>
+            <select id="clutterMode">
+              <option value="manual" selected>Somente manual</option>
+              <option value="automatic">Automático por mapa</option>
+              <option value="hybrid">Manual + automático</option>
+            </select>
+          </div>
+          <div class="row">
+            <label for="clutterRadiusM">Raio de consulta (m)</label>
+            <input type="number" id="clutterRadiusM" value="80" min="20" step="10">
+          </div>
+        </div>
+        <div class="compact-note">Usa dados do mapa (OSM) para estimar clutter de forma automática. Útil para urbano, floresta e uso do solo, mesmo quando as zonas manuais não forem desenhadas.</div>
+      </div>
+      
+      <div id="hiddenTopBarSources" style="display:none;">
+        <div class="group-box">
+          <div class="section-title">Configuração geral</div>
+          <div class="row">
+            <label for="bandPlan">Plano de frequência</label>
+            <select id="bandPlan">
+              <option value="AU915" selected>AU915</option>
+              <option value="US915">US915</option>
+              <option value="EU868">EU868</option>
+              <option value="AS923">AS923</option>
+            </select>
+          </div>
+          <div class="row">
+            <label for="frequencyMhz">Frequência efetiva (MHz)</label>
+            <input type="number" id="frequencyMhz" value="915" step="0.1">
+          </div>
+          <div class="grid-2">
+            <div class="row">
+              <label for="environmentPreset">Perfil global do ambiente</label>
+              <select id="environmentPreset">
+                <option value="aberto">Aberto</option>
+                <option value="rural" selected>Rural</option>
+                <option value="semiurbano">Semiurbano</option>
+                <option value="urbano">Urbano</option>
+                <option value="mata">Mata / vegetação densa</option>
+              </select>
+            </div>
+            <div class="row">
+              <label for="environmentLossDb">Perda global (dB)</label>
+              <input type="number" id="environmentLossDb" value="4" step="1">
+            </div>
+          </div>
+        </div>
+
+        <div class="group-box">
+          <div class="section-title">Gateway</div>
+          <div class="grid-2">
+            <div class="row">
+              <label for="gatewayTxPower">Potência TX (dBm)</label>
+              <input type="number" id="gatewayTxPower" value="30" step="1">
+            </div>
+            <div class="row">
+              <label for="gatewayAntennaGain">Ganho antena (dBi)</label>
+              <input type="number" id="gatewayAntennaGain" value="5" step="0.1">
+            </div>
+          </div>
+          <div class="row">
+            <label for="gatewayLosses">Perdas (dB)</label>
+            <input type="number" id="gatewayLosses" value="1" step="0.1">
+          </div>
+        </div>
+
+        <div class="group-box">
+          <div class="section-title">Endpoint</div>
+          <div class="grid-2">
+            <div class="row">
+              <label for="endpointTxPower">Potência TX (dBm)</label>
+              <input type="number" id="endpointTxPower" value="20" step="1">
+            </div>
+            <div class="row">
+              <label for="endpointAntennaGain">Ganho antena (dBi)</label>
+              <input type="number" id="endpointAntennaGain" value="-2.5" step="0.1">
+            </div>
+          </div>
+          <div class="row">
+            <label for="endpointLosses">Perdas / penetração (dB)</label>
+            <input type="number" id="endpointLosses" value="0" step="0.1">
+          </div>
+          <div class="row">
+            <label for="minSensitivity">Sensibilidade mínima (dBm)</label>
+            <input type="number" id="minSensitivity" value="-137" step="0.1">
+          </div>
+        </div>
+      </div>
+      <div id="leftSummaryPlaceholder" style="display:none;"></div>
+    </div>
+
+    <div class="card">
+      <h2>Modelo de cobertura em grid</h2>
+      <div class="group-box">
+        <div class="grid-2">
+          <div class="row">
+            <label for="gatewayHeight">Altura gateway (m)</label>
+            <input type="number" id="gatewayHeight" value="15" min="1" step="1">
+          </div>
+          <div class="row">
+            <label for="endpointHeight">Altura endpoint (m)</label>
+            <input type="number" id="endpointHeight" value="1" min="1" step="1">
+          </div>
+        </div>
+        <div class="grid-2">
+          <div class="row">
+            <label for="calcMode">Modo de cálculo</label>
+            <select id="calcMode">
+              <option value="rapido">Rápido</option>
+              <option value="detalhado" selected>Detalhado</option>
+              <option value="manual">Manual</option>
+            </select>
+          </div>
+          <div class="row">
+            <label for="gridResolutionM">Resolução da grade (m)</label>
+            <input type="number" id="gridResolutionM" value="100" min="25" step="25">
+          </div>
+        </div>
+        <div class="row">
+          <label for="lineSamples">Amostras no perfil</label>
+          <input type="number" id="lineSamples" value="20" min="4" max="40" step="1">
+        </div>
+        <div class="row">
+          <label for="baseRadiusKm">Raio base inicial (km)</label>
+          <input type="number" id="baseRadiusKm" value="10" min="1" step="1">
+          <div class="compact-note">A grade será calculada dentro desse raio máximo.</div>
+        </div>
+        <div class="row">
+          <label for="visibilityTolerance">Tolerância de visada (m)</label>
+          <input type="number" id="visibilityTolerance" value="0" step="1">
+          <div class="compact-note">Use 0 para visada estrita. Valores maiores deixam o cálculo mais permissivo.</div>
+        </div>
+      </div>
+      <button id="btnCalcGridCoverage" class="success">Calcular cobertura em grid</button>
+      <button id="btnCancelGridCoverage" class="danger" style="display:none;">Cancelar cálculo</button>
+      <button id="btnClearCoverage" class="secondary">Limpar cobertura calculada</button>
+      <div id="gridProgressWrap" class="progress-wrap">
+        <div class="progress-bar"><div id="gridProgressFill" class="progress-fill"></div></div>
+        <div id="gridProgressText" class="progress-text">Preparando cálculo...</div>
+      </div>
+      <div id="gridSummary" class="summary-box">
+        Sem cálculo ainda. O sistema vai dividir a área em quadrados e testar cada célula contra relevo e propagação, desenhando um heatmap contínuo do violeta ao branco.
+      </div>
+    </div>
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    <div class="card">
+      <h2>Gateways (<span id="gatewayCount">0</span>)</h2>
+      <div id="gatewayList" class="list" style="max-height:240px;"></div>
+    </div>
+
+    <div class="card">
+      <h2>Pontos (<span id="pointCount">0</span>)</h2>
+      <div id="pointList" class="list" style="max-height:240px;"></div>
+    </div>
+  </div>
+
+  <div id="centerPanel">
+    <div id="topStatusRevealZone"></div>
+    <div id="topStatusBar" aria-label="Barra superior">
+      <div class="top-status-left">
+        <div class="top-lora-card">
+          <div class="top-status-title">PARÂMETROS LORA</div>
+          <div class="top-lora-grid">
+            <div class="top-lora-item"><label>Gateway TX (dBm)</label><div id="top_slot_gatewayTxPower"></div></div>
+            <div class="top-lora-item"><label>Ganho ant. gateway (dBi)</label><div id="top_slot_gatewayAntennaGain"></div></div>
+            <div class="top-lora-item"><label>Perdas gateway (dB)</label><div id="top_slot_gatewayLosses"></div></div>
+            <div class="top-lora-item"><label>Endpoint TX (dBm)</label><div id="top_slot_endpointTxPower"></div></div>
+            <div class="top-lora-item"><label>Ganho ant. endpoint (dBi)</label><div id="top_slot_endpointAntennaGain"></div></div>
+            <div class="top-lora-item"><label>Perdas / penetração (dB)</label><div id="top_slot_endpointPenetrationLoss"></div></div>
+            <div class="top-lora-item"><label>Sensibilidade mínima (dBm)</label><div id="top_slot_endpointSensitivity"></div></div>
+            <div class="top-lora-item"><label>Plano de frequência</label><div id="top_slot_bandPlan"></div></div>
+            <div class="top-lora-item"><label>Freq. efetiva (MHz)</label><div id="top_slot_effectiveFreq"></div></div>
+            <div class="top-lora-item"><label>Perfil global do ambiente</label><div id="top_slot_environmentProfile"></div></div>
+            <div class="top-lora-item"><label>Perda global (dB)</label><div id="top_slot_globalLoss"></div></div>
+          </div>
+        </div>
+      </div>
+      <div class="top-status-right"></div>
+      <div class="top-status-handle"></div>
+    </div>
+    <div id="map"></div>
+    <div id="footerStatusBar">
+  <div id="footerStatusTop">
+    <div id="footerStatusTitle">Status do processamento</div>
+    <div id="footerStatusMessage">Aguardando ações no projeto.</div>
+    <div id="footerStatusActions">
+      <button id="btnFooterCancelEndpointImport" class="danger">Cancelar importação</button>
+      <button id="btnFooterCancelClusterGeneration" class="danger">Cancelar clusters</button>
+      <button id="btnFooterCancelGridCoverage" class="danger">Cancelar cálculo</button>
+      <div id="footerStatusMeta">Pronto</div>
+    </div>
+  </div>
+  <div id="footerStatusProgress"><div id="footerStatusFill"></div></div>
+  <div id="footerStatusDetails">Importações, geração de clusters, sugestão de gateways e cálculos serão mostrados aqui.</div>
+</div>
+
+
+  </div>
+  <div id="rightbar">
+
+<div class="card" id="rightTopSummaryCard">
+      <h2>Resumo dos parâmetros</h2>
+      <div id="rightTopSummaryContent">
+<button id="btnSaveLoraParams" class="secondary">Atualizar resumo dos parâmetros</button>
+      <div id="loraSummary" class="summary-box"></div>
+      </div>
+    </div>
+
+
+<div class="card">
+      <h2>Dados do Projeto</h2>
+      <div id="projectDataCard" class="summary-box">Em breve este card irá reunir os dados principais do projeto.</div>
+    </div>
+
+<div class="card">
+      <h2>Estatísticas da cobertura</h2>
+      <div id="coverageStatsBox" class="summary-box">
+        Execute o cálculo para visualizar as estatísticas.
+      </div>
+    </div>
+
+<div class="card">
+      <h2>Estatísticas dos endpoints</h2>
+      <div id="endpointStatsBox" class="summary-box">
+        Adicione endpoints e execute o cálculo para visualizar a classificação com base no melhor gateway.
+      </div>
+    </div>
+
+<div class="card">
+      <h2>Diagnóstico da célula</h2>
+      <div id="cellDiagnosticBox" class="summary-box">
+        Clique em uma célula do heatmap para ver os detalhes técnicos.
+      </div>
+    </div>
+
+<div class="card">
+      <h2>Ajuste visual dos objetos</h2>
+      <div class="row">
+        <label for="mapObjectScale">Escala dos objetos no mapa</label>
+        <input type="range" id="mapObjectScale" min="50" max="180" step="10" value="100">
+        <div id="mapObjectScaleValue" class="range-value">100%</div>
+      </div>
+      <div class="row">
+        <label for="coverageOpacity">Transparência da grade de cobertura</label>
+        <input type="range" id="coverageOpacity" min="10" max="100" step="5" value="100">
+        <div id="coverageOpacityValue" class="range-value">100%</div>
+      </div>
+      <div class="small">
+        Ajusta visualmente o tamanho dos gateways, pontos e etiquetas no mapa, sem alterar o cálculo. A barra de transparência controla a visibilidade da grade.
+      </div>
+    </div>
+
+<div class="card">
+      <h2>Mapa base</h2>
+      <div class="row">
+        <label for="basemapSelect">Camada do mapa</label>
+        <select id="basemapSelect">
+          <option value="osm" selected>OpenStreetMap</option>
+          <option value="satellite">Satélite</option>
+        </select>
+      </div>
+      <div class="small">
+        A camada satélite usa imagens de satélite para facilitar a leitura do terreno e da ocupação da área.
+      </div>
+    </div>
+
+<div class="card">
+      <h2>Exibição do mapa</h2>
+      <div class="toggle-grid">
+        <label class="check-row"><input type="checkbox" id="chkShowGatewayNames" checked> Exibir nome dos gateways</label>
+        <label class="check-row"><input type="checkbox" id="chkShowGatewayIcons" checked> Exibir ícones dos gateways</label>
+        <label class="check-row"><input type="checkbox" id="chkShowCoverageGrid" checked> Exibir heatmap em grade</label>
+        <label class="check-row"><input type="checkbox" id="chkShowSuggestClusters" checked> Exibir agrupamentos da sugestão</label>
+        <label class="check-row"><input type="checkbox" id="chkShowPoints" checked> Exibir endpoints</label>
+        <label class="check-row"><input type="checkbox" id="chkUsePointCluster" checked> Usar cluster de endpoints</label>
+        <label class="check-row"><input type="checkbox" id="chkShowLegend" checked> Exibir legenda</label>
+      </div>
+    </div>
+
+<div class="card">
+      <h2>Cache de desempenho</h2>
+      <div id="cacheStatsBox" class="summary-box">Carregando estatísticas do cache...</div>
+      <button id="btnClearCaches" class="secondary">Limpar cache local</button>
+      <div class="small">Reaproveita elevação e clutter entre cálculos e entre reaberturas da página.</div>
+    </div>
+
+<div class="card" id="legendPanel">
+      <h2>Legenda do mapa</h2>
+      <div class="legend-box">
+        <div class="legend-item">
+          <div class="legend-marker"><div class="head"></div><div class="tail"></div></div>
+          <div><b>Gateway</b><br><span class="small">Posição do gateway LoRa</span></div>
+        </div>
+        <div class="legend-item">
+          <div style="width:50px;height:18px;background:linear-gradient(90deg, rgba(124,108,255,0.78), rgba(255,255,255,0.96));border:1px solid rgba(124,108,255,0.25);"></div>
+          <div><b>Heatmap de cobertura</b><br><span class="small">Violeta forte = maior margem | branco = menor/sem cobertura</span></div>
+        </div>
+        <div class="legend-item">
+          <div class="legend-swatch"></div>
+          <div><b>Ponto</b><br><span class="small">Endpoint ou ponto de teste</span></div>
+        </div>
+        <div class="legend-item">
+          <div style="width:18px;height:18px;background:rgba(124,108,255,0.12);border:2px dashed rgba(124,108,255,0.8);"></div>
+          <div><b>Agrupamento</b><br><span class="small">Área fechada do cluster baseada nos endpoints de contorno</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://unpkg.com/@tmcw/togeojson@6.0.1/dist/togeojson.umd.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js"></script>
+
+<script>
+const gatewayIcon = new L.Icon.Default();
+const map = L.map('map').setView([-28.677, -49.369], 12);
+
+const osmLayer = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+  attribution: '&copy; OpenStreetMap'
+});
+
+const satelliteLayer = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+  attribution: 'Tiles &copy; Esri'
+});
+
+osmLayer.addTo(map);
+
+let mode = null;
+let gateways = [];
+let points = [];
+let suggestClusterVisuals = [];
+let currentSuggestedClusters = [];
+let clusterSelectMode = false;
+let selectedClusterIds = new Set();
+let clusterMergeHistory = [];
+let drawManualClusterMode = false;
+let manualClusterDraftPoints = [];
+let manualClusterDraftLine = null;
+let clusterGenerationCancelled = false;
+
+let calcInProgress = false;
+let endpointImportCancelled = false;
+let gatewaySuggestCancelled = false;
+const ENDPOINT_IMPORT_BATCH_SIZE = 250;
+let cancelGridRequested = false;
+const elevationCache = new Map();
+
+const gatewayIconLayer = L.layerGroup().addTo(map);
+const gatewayCoverageGridLayer = L.layerGroup().addTo(map);
+const suggestClusterLayer = L.layerGroup().addTo(map);
+const pointLayer = L.layerGroup().addTo(map);
+const pointClusterLayer = L.markerClusterGroup({
+  showCoverageOnHover: false,
+  spiderfyOnMaxZoom: true,
+  disableClusteringAtZoom: 18,
+  maxClusterRadius: 50
+}).addTo(map);
+
+const byId = id => document.getElementById(id);
+const btnAddGateway = byId('btnAddGateway');
+const btnAddPoint = byId('btnAddPoint');
+const btnClearAll = byId('btnClearAll');
+const btnExportJson = byId('btnExportJson');
+const btnSaveLoraParams = byId('btnSaveLoraParams');
+const btnCalcGridCoverage = byId('btnCalcGridCoverage');
+const btnCancelGridCoverage = byId('btnCancelGridCoverage');
+const btnClearCoverage = byId('btnClearCoverage');
+const fileInput = byId('gatewayFileInput');
+const endpointFileInput = byId('endpointFileInput');
+const clusterDistanceMInput = byId('clusterDistanceM');
+const maxSuggestedGatewaysInput = byId('maxSuggestedGateways');
+const btnGenerateClusters = byId('btnGenerateClusters');
+const clusterFromGatewayMode = byId('clusterFromGatewayMode');
+const btnGenerateClustersFromGateways = byId('btnGenerateClustersFromGateways');
+const btnToggleClusterSelect = byId('btnToggleClusterSelect');
+const btnMergeSelectedClusters = byId('btnMergeSelectedClusters');
+const btnIncludeSelectedClusters = byId('btnIncludeSelectedClusters');
+const btnExcludeSelectedClusters = byId('btnExcludeSelectedClusters');
+const chkDeleteClusterEndpoints = byId('chkDeleteClusterEndpoints');
+const btnUndoClusterMerge = byId('btnUndoClusterMerge');
+const btnClearClusters = byId('btnClearClusters');
+const btnSuggestGateways = byId('btnSuggestGateways');
+const btnClearSuggestedGateways = byId('btnClearSuggestedGateways');
+const gatewaySuggestStats = byId('gatewaySuggestStats');
+const clusterProgressWrap = byId('clusterProgressWrap');
+const clusterProgressFill = byId('clusterProgressFill');
+const clusterProgressText = byId('clusterProgressText');
+const btnCancelClusterGeneration = byId('btnCancelClusterGeneration');
+const searchRadiusMInput = byId('searchRadiusM');
+const searchStepMInput = byId('searchStepM');
+const optimizationSampleSizeInput = byId('optimizationSampleSize');
+const optimizationModeInput = byId('optimizationMode');
+const gatewayPriorityMode = byId('gatewayPriorityMode');
+const gatewayList = byId('gatewayList');
+const pointList = byId('pointList');
+const gatewayStatsCard = byId('gatewayStatsCard');
+const endpointStatsCard = byId('endpointStatsCard');
+const clusterStatsCard = byId('clusterStatsCard');
+const coverageStatsCard = byId('coverageStatsCard');
+const coverageHistogramCard = byId('coverageHistogramCard');
+const gatewayCount = byId('gatewayCount');
+const pointCount = byId('pointCount');
+const statusBox = byId('statusBox');
+const footerStatusMessage = byId('footerStatusMessage');
+const footerStatusMeta = byId('footerStatusMeta');
+const footerStatusFill = byId('footerStatusFill');
+const footerStatusDetails = byId('footerStatusDetails');
+const btnFooterCancelEndpointImport = byId('btnFooterCancelEndpointImport');
+const btnFooterCancelClusterGeneration = byId('btnFooterCancelClusterGeneration');
+const btnFooterCancelGridCoverage = byId('btnFooterCancelGridCoverage');
+const legendPanel = byId('legendPanel');
+const loraSummary = byId('loraSummary');
+const gridSummary = byId('gridSummary');
+const chkShowGatewayNames = byId('chkShowGatewayNames');
+const chkShowGatewayIcons = byId('chkShowGatewayIcons');
+const chkShowCoverageGrid = byId('chkShowCoverageGrid');
+const chkShowSuggestClusters = byId('chkShowSuggestClusters');
+const chkShowPoints = byId('chkShowPoints');
+const chkUsePointCluster = byId('chkUsePointCluster');
+const chkShowLegend = byId('chkShowLegend');
+const gridProgressWrap = byId('gridProgressWrap');
+const gridProgressFill = byId('gridProgressFill');
+const gridProgressText = byId('gridProgressText');
+const endpointImportProgressWrap = byId('endpointImportProgressWrap');
+const endpointImportProgressFill = byId('endpointImportProgressFill');
+const endpointImportProgressText = byId('endpointImportProgressText');
+const endpointImportStatsBox = byId('endpointImportStatsBox');
+const btnCancelEndpointImport = byId('btnCancelEndpointImport');
+const gatewaySuggestProgressWrap = byId('gatewaySuggestProgressWrap');
+const gatewaySuggestProgressFill = byId('gatewaySuggestProgressFill');
+const gatewaySuggestProgressText = byId('gatewaySuggestProgressText');
+const btnCancelGatewaySuggest = byId('btnCancelGatewaySuggest');
+const mapObjectScaleInput = byId('mapObjectScale');
+const mapObjectScaleValue = byId('mapObjectScaleValue');
+const coverageOpacityInput = byId('coverageOpacity');
+const coverageOpacityValue = byId('coverageOpacityValue');
+const projectDataCard = byId('projectDataCard');
+const cellDiagnosticBox = byId('cellDiagnosticBox');
+const coverageStatsBox = byId('coverageStatsBox');
+const endpointStatsBox = byId('endpointStatsBox');
+const basemapSelect = byId('basemapSelect');
+const cacheStatsBox = byId('cacheStatsBox');
+const btnClearCaches = byId('btnClearCaches');
+const clutterMode = byId('clutterMode');
+const clutterRadiusM = byId('clutterRadiusM');
+
+const inputs = {
+  bandPlan: byId('bandPlan'),
+  frequencyMhz: byId('frequencyMhz'),
+  calcMode: byId('calcMode'),
+  environmentPreset: byId('environmentPreset'),
+  environmentLossDb: byId('environmentLossDb'),
+  baseRadiusKm: byId('baseRadiusKm'),
+  gatewayTxPower: byId('gatewayTxPower'),
+  gatewayAntennaGain: byId('gatewayAntennaGain'),
+  gatewayLosses: byId('gatewayLosses'),
+  endpointTxPower: byId('endpointTxPower'),
+  endpointAntennaGain: byId('endpointAntennaGain'),
+  endpointLosses: byId('endpointLosses'),
+  minSensitivity: byId('minSensitivity'),
+  gatewayHeight: byId('gatewayHeight'),
+  endpointHeight: byId('endpointHeight'),
+  gridResolutionM: byId('gridResolutionM'),
+  lineSamples: byId('lineSamples'),
+  visibilityTolerance: byId('visibilityTolerance')
+};
+
+function getMapObjectScale() {
+  return Number(mapObjectScaleInput.value || 100) / 100;
+}
+
+function createScaledGatewayIcon() {
+  const scale = getMapObjectScale();
+  const iconW = Math.max(15, Math.round(25 * scale));
+  const iconH = Math.max(25, Math.round(41 * scale));
+  const anchorX = Math.round(iconW / 2);
+  const anchorY = iconH;
+  return new L.Icon.Default({
+    iconSize: [iconW, iconH],
+    iconAnchor: [anchorX, anchorY],
+    popupAnchor: [1, -34]
+  });
+}
+
+function applyObjectScale() {
+  const scale = getMapObjectScale();
+  mapObjectScaleValue.textContent = `${Math.round(scale * 100)}%`;
+  coverageOpacityValue.textContent = `${Math.round(getCoverageOpacityFactor() * 100)}%`;
+
+  gateways.forEach(g => {
+    g.marker.setIcon(createScaledGatewayIcon());
+    updateGatewayLabel(g);
+    drawGatewayGrid(g);
+  });
+
+  points.forEach(p => {
+    if (p.marker) p.marker.setRadius(Math.max(3, Math.round(5 * scale)));
+    if (p.clusterMarker) p.clusterMarker.setIcon(createEndpointDivIcon(p.analysis?.status || 'fail'));
+  });
+  syncPointLayers();
+}
+
+function renderCoverageStats(gridData) {
+  if (!gridData || !gridData.length) {
+    coverageStatsBox.innerHTML = 'Execute o cálculo para visualizar as estatísticas.';
+    return;
+  }
+
+  let total = 0, ok = 0, marginal = 0, fail = 0;
+  let sum = 0, min = Infinity, max = -Infinity;
+
+  const buckets = [
+    { label: '<0', min: -Infinity, max: 0, count: 0, color: '#f97316' },
+    { label: '0–20', min: 0, max: 20, count: 0, color: '#facc15' },
+    { label: '20–40', min: 20, max: 40, count: 0, color: '#a3e635' },
+    { label: '40–60', min: 40, max: 60, count: 0, color: '#65a30d' },
+    { label: '60–80', min: 60, max: 80, count: 0, color: '#22c55e' },
+    { label: '80+', min: 80, max: Infinity, count: 0, color: '#16a34a' }
+  ];
+
+  gridData.forEach(c => {
+    total++;
+    if (c.status === 'ok') ok++;
+    else if (c.status === 'marginal') marginal++;
+    else fail++;
+
+    if (typeof c.margin === 'number') {
+      sum += c.margin;
+      if (c.margin < min) min = c.margin;
+      if (c.margin > max) max = c.margin;
+
+      const bucket = buckets.find(b => c.margin >= b.min && c.margin < b.max);
+      if (bucket) bucket.count++;
+    }
+  });
+
+  const avg = total ? (sum / total) : 0;
+  const maxBucket = Math.max(...buckets.map(b => b.count), 1);
+
+  const histogramHtml = buckets.map(bucket => {
+    const height = Math.max(4, Math.round((bucket.count / maxBucket) * 80));
+    return `
+      <div class="hist-bar-wrap">
+        <div class="hist-count">${bucket.count}</div>
+        <div class="hist-bar" style="height:${height}px;background:${bucket.color};"></div>
+        <div class="hist-label">${bucket.label}</div>
+      </div>
+    `;
+  }).join('');
+
+  const statusBuckets = [
+    { label: 'OK', count: ok, color: '#7c6cff' },
+    { label: 'Marg', count: marginal, color: '#c4b5fd' },
+    { label: 'Sem', count: fail, color: '#ffffff', border: '#cbd5e1' }
+  ];
+  const maxStatus = Math.max(...statusBuckets.map(b => b.count), 1);
+  const statusHtml = statusBuckets.map(bucket => {
+    const height = Math.max(4, Math.round((bucket.count / maxStatus) * 80));
+    const percent = total ? ((bucket.count / total) * 100).toFixed(1) : '0.0';
+    return `
+      <div class="hist-bar-wrap">
+        <div class="hist-count">${bucket.count}</div>
+        <div class="hist-bar" style="height:${height}px;background:${bucket.color};border:${bucket.border ? `1px solid ${bucket.border}` : 'none'};"></div>
+        <div class="hist-label">${bucket.label}<br>${percent}%</div>
+      </div>
+    `;
+  }).join('');
+
+  coverageStatsBox.innerHTML = `
+    <div style="margin-bottom:10px;"><b>Resumo da cobertura</b></div>
+    <div class="histogram">${statusHtml}</div>
+    <div style="margin-top:10px;"><b>Faixas de margem (dB)</b></div>
+    <div class="histogram">${histogramHtml}</div>
+  `;
+}
+
+function endpointStatusLabel(status) {
+  if (status === 'ok') return 'Bom';
+  if (status === 'marginal') return 'Marginal';
+  return 'Sem cobertura';
+}
+
+function findCoverageCellForPoint(lat, lng) {
+  for (const g of gateways) {
+    if (!Array.isArray(g.gridData)) continue;
+    for (const cell of g.gridData) {
+      const delta = metersToLatLngDelta(cell.lat, cell.sizeM / 2);
+      const inside =
+        lat >= (cell.lat - delta.dLat) &&
+        lat <= (cell.lat + delta.dLat) &&
+        lng >= (cell.lng - delta.dLng) &&
+        lng <= (cell.lng + delta.dLng);
+      if (inside) return { gateway: g, cell };
+    }
+  }
+  return null;
+}
+function endpointColor(status) {
+  if (status === 'ok') return '#16a34a';
+  if (status === 'marginal') return '#eab308';
+  return '#dc2626';
+}
+
+function renderEndpointStats() {
+  if (!points.length) {
+    endpointStatsBox.innerHTML = 'Adicione endpoints e execute o cálculo para visualizar a classificação com base no melhor gateway.';
+    return;
+  }
+
+  let ok = 0, marginal = 0, fail = 0;
+  const total = points.length;
+
+  const marginBuckets = [
+    { label: '<0', min: -Infinity, max: 0, count: 0, color: '#f97316' },
+    { label: '0–20', min: 0, max: 20, count: 0, color: '#facc15' },
+    { label: '20–40', min: 20, max: 40, count: 0, color: '#a3e635' },
+    { label: '40–60', min: 40, max: 60, count: 0, color: '#65a30d' },
+    { label: '60–80', min: 60, max: 80, count: 0, color: '#22c55e' },
+    { label: '80+', min: 80, max: Infinity, count: 0, color: '#16a34a' }
+  ];
+
+  const gatewayCounts = {};
+  points.forEach(p => {
+    if (p.analysis?.status === 'ok') ok++;
+    else if (p.analysis?.status === 'marginal') marginal++;
+    else fail++;
+
+    if (typeof p.analysis?.margin === 'number') {
+      const bucket = marginBuckets.find(b => p.analysis.margin >= b.min && p.analysis.margin < b.max);
+      if (bucket) bucket.count++;
+    }
+
+    if (p.analysis?.gatewayName && p.analysis?.status !== 'fail') {
+      gatewayCounts[p.analysis.gatewayName] = (gatewayCounts[p.analysis.gatewayName] || 0) + 1;
+    }
+  });
+
+  const summaryBuckets = [
+    { label: 'OK', count: ok, color: '#7c6cff' },
+    { label: 'Marg', count: marginal, color: '#c4b5fd' },
+    { label: 'Sem', count: fail, color: '#ffffff', border: '#cbd5e1' }
+  ];
+  const maxSummary = Math.max(...summaryBuckets.map(b => b.count), 1);
+  const summaryHtml = summaryBuckets.map(bucket => {
+    const height = Math.max(4, Math.round((bucket.count / maxSummary) * 80));
+    const percent = total ? ((bucket.count / total) * 100).toFixed(1) : '0.0';
+    return `
+      <div class="hist-bar-wrap">
+        <div class="hist-count">${bucket.count}</div>
+        <div class="hist-bar" style="height:${height}px;background:${bucket.color};border:${bucket.border ? `1px solid ${bucket.border}` : 'none'};"></div>
+        <div class="hist-label">${bucket.label}<br>${percent}%</div>
+      </div>
+    `;
+  }).join('');
+
+  const maxMarginBucket = Math.max(...marginBuckets.map(b => b.count), 1);
+  const marginHtml = marginBuckets.map(bucket => {
+    const height = Math.max(4, Math.round((bucket.count / maxMarginBucket) * 80));
+    return `
+      <div class="hist-bar-wrap">
+        <div class="hist-count">${bucket.count}</div>
+        <div class="hist-bar" style="height:${height}px;background:${bucket.color};"></div>
+        <div class="hist-label">${bucket.label}</div>
+      </div>
+    `;
+  }).join('');
+
+  const gatewayEntries = Object.entries(gatewayCounts);
+  const gatewayBarsSource = gatewayEntries.length
+    ? gatewayEntries
+    : [['Sem gateway', 0]];
+  const maxGateway = Math.max(...gatewayBarsSource.map(([, count]) => count), 1);
+  const gatewayHtml = gatewayBarsSource.map(([gw, count]) => {
+    const height = Math.max(4, Math.round((count / maxGateway) * 80));
+    const percent = total ? ((count / total) * 100).toFixed(1) : '0.0';
+    return `
+      <div class="hist-bar-wrap">
+        <div class="hist-count">${count}</div>
+        <div class="hist-bar" style="height:${height}px;background:#60a5fa;"></div>
+        <div class="hist-label">${gw}<br>${percent}%</div>
+      </div>
+    `;
+  }).join('');
+
+  endpointStatsBox.innerHTML = `
+    <div style="margin-bottom:10px;"><b>Resumo da cobertura</b></div>
+    <div><b>Total de endpoints:</b> ${total}</div>
+    <div class="histogram">${summaryHtml}</div>
+
+    <div style="margin-top:10px;"><b>Faixas de margem (dB)</b></div>
+    <div class="histogram">${marginHtml}</div>
+
+    <div style="margin-top:10px;"><b>Distribuição por gateway</b></div>
+    <div class="histogram">${gatewayHtml}</div>
+  `;
+}
+
+function renderCellDiagnostic(cell) {
+  if (!cell) {
+    cellDiagnosticBox.innerHTML = 'Clique em uma célula do heatmap para ver os detalhes técnicos.';
+    return;
+  }
+
+  const marginText = typeof cell.margin === 'number' ? `${cell.margin.toFixed(1)} dB` : 'n/d';
+  const distanceText = typeof cell.distanceM === 'number' ? `${(cell.distanceM / 1000).toFixed(2)} km` : 'n/d';
+  const groundText = typeof cell.targetGround === 'number' ? `${cell.targetGround.toFixed(1)} m` : 'n/d';
+  const gatewayGroundText = typeof cell.gatewayGround === 'number' ? `${cell.gatewayGround.toFixed(1)} m` : 'n/d';
+
+  let statusText = 'Sem cobertura';
+  if (cell.status === 'ok') statusText = 'Cobertura OK';
+  else if (cell.status === 'marginal') statusText = 'Cobertura marginal';
+
+  cellDiagnosticBox.innerHTML = `
+    <b>Gateway:</b> ${cell.gatewayName || 'n/d'}<br>
+    <b>Status:</b> ${statusText}<br>
+    <b>Distância:</b> ${distanceText}<br>
+    <b>Margem estimada:</b> ${marginText}<br>
+    <b>Elevação no gateway:</b> ${gatewayGroundText}<br>
+    <b>Elevação na célula:</b> ${groundText}<br>
+    <b>Visada:</b> ${cell.terrainBlocked ? 'Bloqueada' : 'Livre'}<br>
+    <b>Coordenadas:</b> ${cell.lat.toFixed(6)}, ${cell.lng.toFixed(6)}
+  `;
+}
+
+function getCoverageOpacityFactor() {
+  return Number(coverageOpacityInput.value || 100) / 100;
+}
+
+function classifyAutomaticClutter(elements=[]) {
+  let best = { lossDb: 0, label: 'aberto', source: 'osm' };
+
+  const apply = (lossDb, label) => {
+    if (lossDb > best.lossDb) best = { lossDb, label, source: 'osm' };
+  };
+
+  elements.forEach(el => {
+    const tags = el.tags || {};
+    const building = String(tags.building || '').toLowerCase();
+    const landuse = String(tags.landuse || '').toLowerCase();
+    const naturalTag = String(tags.natural || '').toLowerCase();
+    const leisure = String(tags.leisure || '').toLowerCase();
+
+    if (['industrial', 'warehouse', 'commercial', 'retail'].includes(building) || ['industrial', 'commercial', 'retail'].includes(landuse)) apply(14, 'industrial/comercial');
+    else if (building && building !== 'no') apply(10, 'edificações');
+    else if (['residential'].includes(landuse)) apply(8, 'residencial');
+    else if (['forest'].includes(landuse) || ['wood', 'tree_row'].includes(naturalTag)) apply(12, 'mata/floresta');
+    else if (['orchard', 'vineyard'].includes(landuse)) apply(7, 'vegetação cultivada');
+    else if (['farmland', 'meadow', 'grass'].includes(landuse) || ['grassland', 'scrub'].includes(naturalTag) || ['park', 'garden'].includes(leisure)) apply(3, 'aberto/rural');
+  });
+
+  return best;
+}
+
+async function fetchAutomaticClutterInfo(lat, lng, radiusM) {
+  const fineKey = `${makeCoordKey(lat, lng, 4)}|${Math.round(radiusM)}`;
+  const coarseKey = `${makeCoordKey(lat, lng, 3)}|${Math.round(radiusM / 20) * 20}`;
+
+  if (automaticClutterCache.has(fineKey)) {
+    persistentCacheMeta.clutterHits += 1;
+    const value = automaticClutterCache.get(fineKey);
+    renderCacheStats();
+    return value;
+  }
+  if (automaticClutterCache.has(coarseKey)) {
+    const value = automaticClutterCache.get(coarseKey);
+    automaticClutterCache.set(fineKey, value);
+    persistentCacheMeta.clutterHits += 1;
+    renderCacheStats();
+    return value;
+  }
+
+  const query = `[out:json][timeout:15];
+  (
+    way(around:${Math.round(radiusM)},${lat},${lng})["building"];
+    way(around:${Math.round(radiusM)},${lat},${lng})["landuse"];
+    way(around:${Math.round(radiusM)},${lat},${lng})["natural"];
+    way(around:${Math.round(radiusM)},${lat},${lng})["leisure"];
+    relation(around:${Math.round(radiusM)},${lat},${lng})["landuse"];
+    relation(around:${Math.round(radiusM)},${lat},${lng})["natural"];
+    relation(around:${Math.round(radiusM)},${lat},${lng})["leisure"];
+  );
+  out tags qt;`;
+
+  const endpoints = [
+    'https://overpass-api.de/api/interpreter',
+    'https://overpass.kumi.systems/api/interpreter'
+  ];
+
+  for (const endpoint of endpoints) {
+    try {
+      const res = await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=UTF-8' },
+        body: query
+      });
+      if (!res.ok) continue;
+      const data = await res.json();
+      const result = classifyAutomaticClutter(data.elements || []);
+      automaticClutterCache.set(fineKey, result);
+      automaticClutterCache.set(coarseKey, result);
+      schedulePersistentCacheSave();
+      renderCacheStats();
+      return result;
+    } catch (error) {
+      console.warn('Clutter automático indisponível em', endpoint, error);
+    }
+  }
+
+  const fallback = { lossDb: 0, label: 'sem dado', source: 'osm' };
+  automaticClutterCache.set(fineKey, fallback);
+  automaticClutterCache.set(coarseKey, fallback);
+  schedulePersistentCacheSave();
+  renderCacheStats();
+  return fallback;
+}
+
+async function environmentLossAtPoint(lat, lng) {
+  const manualLoss = Number(inputs.environmentLossDb.value || 0);
+  const mode = clutterMode.value;
+
+  if (mode === 'manual') return manualLoss;
+
+  const autoInfo = await fetchAutomaticClutterInfo(lat, lng, Number(clutterRadiusM.value || 80));
+  if (mode === 'automatic') return autoInfo.lossDb;
+  return manualLoss + autoInfo.lossDb;
+}
+
+function applyBasemap() {
+  const selected = basemapSelect.value;
+  if (map.hasLayer(osmLayer)) map.removeLayer(osmLayer);
+  if (map.hasLayer(satelliteLayer)) map.removeLayer(satelliteLayer);
+
+  if (selected === 'satellite') satelliteLayer.addTo(map);
+  else osmLayer.addTo(map);
+}
+
+function renderGatewayStatsCard() {
+  const total = gateways.length;
+  const auto = gateways.filter(g => g.source === 'auto-cluster').length;
+  const manual = gateways.filter(g => g.source !== 'auto-cluster').length;
+  const withGrid = gateways.filter(g => Array.isArray(g.gridData) && g.gridData.length).length;
+  gatewayStatsCard.innerHTML = `
+    <div class="stats-title">Resumo dos gateways</div>
+    <div class="stats-grid">
+      <div class="stat-chip"><div class="stat-label">Total</div><div class="stat-value">${total}</div><div class="stat-sub">gateways no mapa</div></div>
+      <div class="stat-chip"><div class="stat-label">Automáticos</div><div class="stat-value">${auto}</div><div class="stat-sub">sugeridos pelo sistema</div></div>
+      <div class="stat-chip"><div class="stat-label">Manuais</div><div class="stat-value">${manual}</div><div class="stat-sub">inseridos por clique</div></div>
+      <div class="stat-chip"><div class="stat-label">Com grid</div><div class="stat-value">${withGrid}</div><div class="stat-sub">cobertura calculada</div></div>
+    </div>
+  `;
+}
+
+function renderEndpointStatsCard() {
+  const total = points.length;
+  const ok = points.filter(p => p.analysis?.status === 'ok').length;
+  const marginal = points.filter(p => p.analysis?.status === 'marginal').length;
+  const fail = points.filter(p => p.analysis?.status === 'fail' || !p.analysis?.status).length;
+  endpointStatsCard.innerHTML = `
+    <div class="stats-title">Resumo dos endpoints</div>
+    <div class="stats-grid">
+      <div class="stat-chip"><div class="stat-label">Total</div><div class="stat-value">${total}</div><div class="stat-sub">endpoints carregados</div></div>
+      <div class="stat-chip"><div class="stat-label">Cobertos</div><div class="stat-value">${ok}</div><div class="stat-sub">margem acima do alvo</div></div>
+      <div class="stat-chip"><div class="stat-label">Marginais</div><div class="stat-value">${marginal}</div><div class="stat-sub">cobertura parcial</div></div>
+      <div class="stat-chip"><div class="stat-label">Sem cobertura</div><div class="stat-value">${fail}</div><div class="stat-sub">ou sem análise</div></div>
+    </div>
+  `;
+}
+
+function renderClusterStatsCard() {
+  const total = currentSuggestedClusters.length;
+  const selected = selectedClusterIds.size;
+  const endpoints = currentSuggestedClusters.reduce((acc, c) => acc + (c.points?.length || 0), 0);
+  const avg = total ? (endpoints / total).toFixed(1) : '0';
+  clusterStatsCard.innerHTML = `
+    <div class="stats-title">Resumo dos clusters</div>
+    <div class="stats-grid">
+      <div class="stat-chip"><div class="stat-label">Clusters</div><div class="stat-value">${total}</div><div class="stat-sub">agrupamentos atuais</div></div>
+      <div class="stat-chip"><div class="stat-label">Selecionados</div><div class="stat-value">${selected}</div><div class="stat-sub">para unir/excluir</div></div>
+      <div class="stat-chip"><div class="stat-label">Endpoints</div><div class="stat-value">${endpoints}</div><div class="stat-sub">somados nos clusters</div></div>
+      <div class="stat-chip"><div class="stat-label">Média</div><div class="stat-value">${avg}</div><div class="stat-sub">endpoints por cluster</div></div>
+    </div>
+  `;
+}
+
+function renderCoverageStatsCard() {
+  const allCells = gateways.flatMap(g => Array.isArray(g.gridData) ? g.gridData : []);
+  const total = allCells.length;
+  const ok = allCells.filter(c => c.status === 'ok').length;
+  const marginal = allCells.filter(c => c.status === 'marginal').length;
+  const fail = allCells.filter(c => c.status === 'fail').length;
+  coverageStatsCard.innerHTML = `
+    <div class="stats-title">Resumo da cobertura</div>
+    <div class="stats-grid">
+      <div class="stat-chip"><div class="stat-label">Células</div><div class="stat-value">${total}</div><div class="stat-sub">avaliadas no grid</div></div>
+      <div class="stat-chip"><div class="stat-label">OK</div><div class="stat-value">${ok}</div><div class="stat-sub">boa cobertura</div></div>
+      <div class="stat-chip"><div class="stat-label">Marginais</div><div class="stat-value">${marginal}</div><div class="stat-sub">limite operacional</div></div>
+      <div class="stat-chip"><div class="stat-label">Sem cobertura</div><div class="stat-value">${fail}</div><div class="stat-sub">áreas de sombra</div></div>
+    </div>
+  `;
+}
+
+function renderCoverageHistogramCard() {
+  const allCells = gateways.flatMap(g => Array.isArray(g.gridData) ? g.gridData : []).filter(c => typeof c.margin === 'number');
+  const bins = [
+    { label: '<0', min: -Infinity, max: 0, count: 0 },
+    { label: '0-6', min: 0, max: 6, count: 0 },
+    { label: '6-20', min: 6, max: 20, count: 0 },
+    { label: '20-40', min: 20, max: 40, count: 0 },
+    { label: '40+', min: 40, max: Infinity, count: 0 }
+  ];
+  allCells.forEach(c => {
+    const bin = bins.find(b => c.margin >= b.min && c.margin < b.max);
+    if (bin) bin.count++;
+  });
+  const maxCount = Math.max(1, ...bins.map(b => b.count));
+  coverageHistogramCard.innerHTML = `
+    <div class="mini-divider"></div>
+    <div class="stats-title">Faixas de margem</div>
+    <div class="histogram">
+      ${bins.map(b => {
+        const h = Math.max(8, Math.round((b.count / maxCount) * 80));
+        return `<div class="hist-bar-wrap"><div class="hist-count">${b.count}</div><div class="hist-bar" style="height:${h}px;"></div><div class="hist-label">${b.label}</div></div>`;
+      }).join('')}
+    </div>
+  `;
+}
+
+
+function getProjectClusterCount() {
+  const visualCount = Array.isArray(suggestClusterVisuals) ? suggestClusterVisuals.length : 0;
+  const dataCount = Array.isArray(currentSuggestedClusters)
+    ? currentSuggestedClusters.filter(cluster => Array.isArray(cluster?.points) && cluster.points.length > 0).length
+    : 0;
+
+  if (visualCount === 0) return 0;
+  return Math.min(visualCount, dataCount);
+}
+
+function renderProjectDataCard() {
+  if (!projectDataCard) return;
+  const clusterCount = getProjectClusterCount();
+  projectDataCard.innerHTML = `
+    <div class="stats-title">Resumo do projeto</div>
+    <div class="stats-grid">
+      <div class="stat-chip">
+        <div class="stat-label">Endpoints</div>
+        <div class="stat-value">${points.length}</div>
+        <div class="stat-sub">criados/importados</div>
+      </div>
+      <div class="stat-chip">
+        <div class="stat-label">Gateways</div>
+        <div class="stat-value">${gateways.length}</div>
+        <div class="stat-sub">no projeto</div>
+      </div>
+      <div class="stat-chip">
+        <div class="stat-label">Clusters</div>
+        <div class="stat-value">${clusterCount}</div>
+        <div class="stat-sub">criados</div>
+      </div>
+    </div>
+  `;
+}
+
+function renderCacheStats() {
+  cacheStatsBox.innerHTML = `
+    <b>Elevação em cache:</b> ${pointElevationCache.size}<br>
+    <b>Clutter em cache:</b> ${automaticClutterCache.size}<br>
+    <b>Reaproveitamentos elevação:</b> ${persistentCacheMeta.elevationHits}<br>
+    <b>Reaproveitamentos clutter:</b> ${persistentCacheMeta.clutterHits}
+  `;
+}
+
+
+function setFooterStatus(message, meta='Pronto', details='', percent=null, ok=true, allowHtml=false) {
+  if (footerStatusMessage) footerStatusMessage.textContent = message || 'Aguardando ações no projeto.';
+  if (footerStatusMeta) footerStatusMeta.textContent = meta || '';
+  if (footerStatusDetails) {
+    if (allowHtml) footerStatusDetails.innerHTML = details || '';
+    else footerStatusDetails.textContent = details || '';
+  }
+  if (footerStatusFill && percent !== null && percent !== undefined) {
+    footerStatusFill.style.width = `${Math.max(0, Math.min(100, percent))}%`;
+  }
+  if (footerStatusMessage) footerStatusMessage.style.color = ok ? '#0f172a' : '#991b1b';
+}
+
+function resetFooterStatus(message='Aguardando ações no projeto.') {
+  setFooterStatus(message, 'Pronto', 'Importações, geração de clusters, sugestão de gateways e cálculos serão mostrados aqui.', 0, true);
+}
+
+function showStatus(msg, ok = true) {
+  if (statusBox) {
+    statusBox.style.display = 'block';
+    statusBox.textContent = msg;
+    statusBox.style.background = ok ? '#eef8ee' : '#fff0f0';
+    statusBox.style.borderColor = ok ? '#cce7cc' : '#f0c0c0';
+    statusBox.style.color = ok ? '#2d6a2d' : '#8b1e1e';
+  }
+  setFooterStatus(msg, ok ? 'OK' : 'Aviso', ok ? 'Última ação concluída.' : 'Verifique a última operação executada.', null, ok);
+}
+
+function setMode(newMode) {
+  mode = newMode;
+  btnAddGateway.style.background = newMode === 'gateway' ? '#0e8a16' : '#1f6feb';
+  btnAddPoint.style.background = newMode === 'point' ? '#0e8a16' : '#666';
+}
+
+const pointElevationCache = new Map();
+const gridCentersCache = new Map();
+const automaticClutterCache = new Map();
+const persistentCacheMeta = { elevationHits: 0, clutterHits: 0 };
+
+function makeCoordKey(lat, lng, decimals=5) {
+  return `${Number(lat).toFixed(decimals)},${Number(lng).toFixed(decimals)}`;
+}
+
+function loadPersistentCaches() {
+  try {
+    const elevationRaw = localStorage.getItem('loraPlannerElevationCacheV1');
+    const clutterRaw = localStorage.getItem('loraPlannerClutterCacheV1');
+    if (elevationRaw) {
+      const entries = JSON.parse(elevationRaw);
+      Object.entries(entries).forEach(([k, v]) => pointElevationCache.set(k, v));
+    }
+    if (clutterRaw) {
+      const entries = JSON.parse(clutterRaw);
+      Object.entries(entries).forEach(([k, v]) => automaticClutterCache.set(k, v));
+    }
+  } catch (error) {
+    console.warn('Falha ao carregar caches persistentes.', error);
+  }
+}
+
+let cacheSaveTimer = null;
+function schedulePersistentCacheSave() {
+  if (cacheSaveTimer) clearTimeout(cacheSaveTimer);
+  cacheSaveTimer = setTimeout(() => {
+    try {
+      const elevationObj = Object.fromEntries([...pointElevationCache.entries()].slice(-15000));
+      const clutterObj = Object.fromEntries([...automaticClutterCache.entries()].slice(-15000));
+      localStorage.setItem('loraPlannerElevationCacheV1', JSON.stringify(elevationObj));
+      localStorage.setItem('loraPlannerClutterCacheV1', JSON.stringify(clutterObj));
+    } catch (error) {
+      console.warn('Falha ao salvar caches persistentes.', error);
+    }
+  }, 800);
+}
+
+function clearPersistentCaches() {
+  pointElevationCache.clear();
+  automaticClutterCache.clear();
+  try {
+    localStorage.removeItem('loraPlannerElevationCacheV1');
+    localStorage.removeItem('loraPlannerClutterCacheV1');
+  } catch (error) {
+    console.warn('Falha ao limpar caches persistentes.', error);
+  }
+}
+
+function applyCalcModePreset() {
+  const mode = inputs.calcMode.value;
+  if (mode === 'rapido') {
+    inputs.gridResolutionM.value = 200;
+    inputs.lineSamples.value = 10;
+  } else if (mode === 'detalhado') {
+    inputs.gridResolutionM.value = 100;
+    inputs.lineSamples.value = 20;
+  }
+  renderLoraSummary();
+}
+
+function getGridCacheKey(gateway, radiusM, cellSize) {
+  return [
+    gateway.id,
+    gateway.lat.toFixed(6),
+    gateway.lng.toFixed(6),
+    radiusM.toFixed(1),
+    cellSize.toFixed(1)
+  ].join('|');
+}
+
+async function getElevationCached(lat, lng) {
+  const fineKey = makeCoordKey(lat, lng, 5);
+  const coarseKey = makeCoordKey(lat, lng, 4);
+
+  if (pointElevationCache.has(fineKey)) {
+    persistentCacheMeta.elevationHits += 1;
+    const value = pointElevationCache.get(fineKey);
+    renderCacheStats();
+    return value;
+  }
+  if (pointElevationCache.has(coarseKey)) {
+    const value = pointElevationCache.get(coarseKey);
+    pointElevationCache.set(fineKey, value);
+    persistentCacheMeta.elevationHits += 1;
+    return value;
+  }
+
+  const value = await getElevation(lat, lng);
+  pointElevationCache.set(fineKey, value);
+  pointElevationCache.set(coarseKey, value);
+  schedulePersistentCacheSave();
+  renderCacheStats();
+  return value;
+}
+
+function getEnvironmentDefaults(preset) {
+  const presets = {
+    aberto: 0,
+    rural: 4,
+    semiurbano: 8,
+    urbano: 14,
+    mata: 18
+  };
+  return presets[preset] ?? 4;
+}
+
+function applyEnvironmentPreset() {
+  inputs.environmentLossDb.value = getEnvironmentDefaults(inputs.environmentPreset.value);
+  renderLoraSummary();
+}
+
+endpointFileInput.addEventListener('change', async function(event) {
+  const file = event.target.files[0];
+  if (!file) return;
+  const name = file.name.toLowerCase();
+
+  try {
+    if (name.endsWith('.csv')) {
+      startEndpointImportProgress(file.name);
+      setEndpointImportProgress(10, 'Lendo arquivo CSV...', { stage: 'leitura do arquivo', processed: 0, imported: 0, fileName: file.name });
+      const text = await file.text();
+      setEndpointImportProgress(25, 'Interpretando CSV...', { stage: 'parse do CSV', processed: 0, imported: 0, fileName: file.name });
+      const rows = parseCsvText(text);
+      if (!rows.length) {
+        finishEndpointImportProgress();
+        showStatus('CSV de endpoints sem dados válidos.', false);
+      } else {
+        const result = await importPointsBatch(rows, 'csv-endpoint', file.name);
+        if (endpointImportCancelled) {
+          setEndpointImportProgress(100, 'Importação cancelada.', { stage: 'cancelada', processed: result.imported, total: rows.length, imported: result.imported, fileName: file.name });
+          finishEndpointImportProgress();
+          showStatus('Importação de endpoints cancelada.', false);
+        } else {
+          setEndpointImportProgress(100, `Importação concluída: ${result.imported} endpoint(s).`, { stage: 'concluída', processed: rows.length, total: rows.length, imported: result.imported, fileName: file.name });
+          finishEndpointImportProgress();
+          showStatus(`Importação concluída: ${result.imported} endpoint(s) carregado(s) de CSV.`);
+        }
+      }
+    } else if (name.endsWith('.kml')) {
+      startEndpointImportProgress(file.name);
+      setEndpointImportProgress(10, 'Lendo KML...', { stage: 'leitura do arquivo', processed: 0, imported: 0, fileName: file.name });
+      const text = await file.text();
+      setEndpointImportProgress(25, 'Convertendo KML...', { stage: 'parse do KML', processed: 0, imported: 0, fileName: file.name });
+      await parseKmlTextEndpoints(text, 'kml-endpoint', file.name);
+    } else if (name.endsWith('.kmz')) {
+      startEndpointImportProgress(file.name);
+      setEndpointImportProgress(10, 'Abrindo KMZ...', { stage: 'leitura do arquivo', processed: 0, imported: 0, fileName: file.name });
+      await parseKmzEndpoints(file);
+    } else if (name.endsWith('.json')) {
+      startEndpointImportProgress(file.name);
+      setEndpointImportProgress(10, 'Lendo JSON...', { stage: 'leitura do arquivo', processed: 0, imported: 0, fileName: file.name });
+      const text = await file.text();
+      setEndpointImportProgress(25, 'Interpretando JSON...', { stage: 'parse do JSON', processed: 0, imported: 0, fileName: file.name });
+      const data = JSON.parse(text);
+      const arr = Array.isArray(data) ? data : (Array.isArray(data.points) ? data.points : []);
+      const result = await importPointsBatch(arr, 'json-endpoint', file.name);
+      if (endpointImportCancelled) {
+        setEndpointImportProgress(100, 'Importação cancelada.', { stage: 'cancelada', processed: result.imported, total: arr.length, imported: result.imported, fileName: file.name });
+        finishEndpointImportProgress();
+        showStatus('Importação de endpoints cancelada.', false);
+      } else {
+        setEndpointImportProgress(100, `Importação concluída: ${result.imported} endpoint(s).`, { stage: 'concluída', processed: arr.length, total: arr.length, imported: result.imported, fileName: file.name });
+        finishEndpointImportProgress();
+        showStatus(`Importação concluída: ${result.imported} endpoint(s) carregado(s) de JSON.`);
+      }
+    } else {
+      showStatus('Formato não suportado para endpoints. Use CSV, JSON, KML ou KMZ.', false);
+    }
+  } catch (error) {
+    console.error(error);
+    finishEndpointImportProgress();
+    showStatus('Não foi possível importar o arquivo de endpoints.', false);
+  } finally {
+    event.target.value = '';
+  }
+});
+
+function getConfig() {
+  return {
+    bandPlan: inputs.bandPlan.value,
+    frequencyMhz: Number(inputs.frequencyMhz.value || 915),
+    calcMode: inputs.calcMode.value,
+    environmentPreset: inputs.environmentPreset.value,
+    environmentLossDb: Number(inputs.environmentLossDb.value || 0),
+    baseRadiusKm: Number(inputs.baseRadiusKm.value || 10),
+    gatewayTxPower: Number(inputs.gatewayTxPower.value || 30),
+    gatewayAntennaGain: Number(inputs.gatewayAntennaGain.value || 5),
+    gatewayLosses: Number(inputs.gatewayLosses.value || 1),
+    endpointTxPower: Number(inputs.endpointTxPower.value || 20),
+    endpointAntennaGain: Number(inputs.endpointAntennaGain.value || -2.5),
+    endpointLosses: Number(inputs.endpointLosses.value || 0),
+    minSensitivity: Number(inputs.minSensitivity.value || -137),
+    gatewayHeight: Number(inputs.gatewayHeight.value || 15),
+    endpointHeight: Number(inputs.endpointHeight.value || 1),
+    gridResolutionM: Number(inputs.gridResolutionM.value || 100),
+    lineSamples: Number(inputs.lineSamples.value || 12),
+    visibilityTolerance: Number(inputs.visibilityTolerance.value || 0),
+    mapObjectScale: Number(mapObjectScaleInput.value || 100),
+    coverageOpacity: Number(coverageOpacityInput.value || 100),
+    basemap: basemapSelect.value,
+    clutterMode: clutterMode.value,
+    clutterRadiusM: Number(clutterRadiusM.value || 80),
+    clusterDistanceM: Number(clusterDistanceMInput.value || 1200),
+    maxSuggestedGateways: Number(maxSuggestedGatewaysInput.value || 5),
+    searchRadiusM: Number(searchRadiusMInput.value || 600),
+    searchStepM: Number(searchStepMInput.value || 100),
+    optimizationSampleSize: Number(optimizationSampleSizeInput.value || 120),
+    optimizationMode: optimizationModeInput.value,
+    gatewayPriorityMode: gatewayPriorityMode.value,
+    clutterMode: clutterMode.value,
+    clutterRadiusM: Number(clutterRadiusM.value || 80)
+  };
+}
+
+function renderLoraSummary() {
+  const c = getConfig();
+  const gatewayEirp = c.gatewayTxPower + c.gatewayAntennaGain - c.gatewayLosses;
+  const endpointEirp = c.endpointTxPower + c.endpointAntennaGain - c.endpointLosses;
+  loraSummary.innerHTML = `
+    <b>Plano:</b> ${c.bandPlan} | <b>Freq.:</b> ${c.frequencyMhz} MHz<br>
+    <b>Gateway:</b> TX ${c.gatewayTxPower} dBm | Ganho ${c.gatewayAntennaGain} dBi | Perdas ${c.gatewayLosses} dB<br>
+    <b>Endpoint:</b> TX ${c.endpointTxPower} dBm | Ganho ${c.endpointAntennaGain} dBi | Perdas ${c.endpointLosses} dB<br>
+    <b>EIRP gateway:</b> ${gatewayEirp.toFixed(1)} dBm | <b>EIRP endpoint:</b> ${endpointEirp.toFixed(1)} dBm<br>
+    <b>Sensibilidade mínima:</b> ${c.minSensitivity} dBm<br>
+    <b>Ambiente global:</b> ${c.environmentPreset} | <b>Perda base:</b> ${c.environmentLossDb} dB<br>
+    <b>Clutter:</b> ${c.clutterMode} | <b>Raio:</b> ${c.clutterRadiusM} m<br>
+    <b>Prioridade dos gateways:</b> ${c.gatewayPriorityMode}<br>
+    <b>Modo de cálculo:</b> ${c.calcMode}
+  `;
+}
+
+function toggleLayer(layer, visible) {
+  if (visible) {
+    if (!map.hasLayer(layer)) map.addLayer(layer);
+  } else {
+    if (map.hasLayer(layer)) map.removeLayer(layer);
+  }
+}
+
+function applyVisibility() {
+  toggleLayer(gatewayIconLayer, chkShowGatewayIcons.checked);
+  toggleLayer(gatewayCoverageGridLayer, chkShowCoverageGrid.checked);
+  toggleLayer(suggestClusterLayer, chkShowSuggestClusters.checked);
+  toggleLayer(pointLayer, chkShowPoints.checked && !chkUsePointCluster.checked);
+  toggleLayer(pointClusterLayer, chkShowPoints.checked && chkUsePointCluster.checked);
+  legendPanel.style.display = chkShowLegend.checked ? 'block' : 'none';
+  gateways.forEach(updateGatewayLabel);
+  if (chkShowCoverageGrid.checked) gateways.forEach(drawGatewayGrid);
+  syncPointLayers();
+}
+
+function clearGatewayGrid(g) {
+  if (!g.gridLayers) g.gridLayers = [];
+  g.gridLayers.forEach(layer => gatewayCoverageGridLayer.removeLayer(layer));
+  g.gridLayers = [];
+}
+
+function metersToLatLngDelta(lat, meters) {
+  const dLat = meters / 111320;
+  const cosLat = Math.max(Math.cos(lat * Math.PI / 180), 0.1);
+  const dLng = meters / (111320 * cosLat);
+  return { dLat, dLng };
+}
+
+function clamp(value, min, max) {
+  return Math.max(min, Math.min(max, value));
+}
+
+function hexToRgb(hex) {
+  const clean = hex.replace('#', '');
+  return {
+    r: parseInt(clean.substring(0, 2), 16),
+    g: parseInt(clean.substring(2, 4), 16),
+    b: parseInt(clean.substring(4, 6), 16)
+  };
+}
+
+function interpolateColor(hex1, hex2, t) {
+  const a = hexToRgb(hex1);
+  const b = hexToRgb(hex2);
+  const x = clamp(t, 0, 1);
+  const r = Math.round(a.r + (b.r - a.r) * x);
+  const g = Math.round(a.g + (b.g - a.g) * x);
+  const bch = Math.round(a.b + (b.b - a.b) * x);
+  return `rgb(${r}, ${g}, ${bch})`;
+}
+
+function fresnelRadius(d1, d2, freqMHz) {
+  const fGHz = freqMHz / 1000;
+  return 17.32 * Math.sqrt((d1 * d2) / ((d1 + d2) * fGHz));
+}
+
+function cellHeatIntensity(cell) {
+  if (typeof cell.margin !== 'number') return 0;
+  if (cell.margin <= 0) return 0;
+  return clamp(cell.margin / 20, 0, 1);
+}
+
+function drawGatewayGrid(g) {
+  clearGatewayGrid(g);
+  if (!Array.isArray(g.gridData) || !g.gridData.length) return;
+
+  const opacityFactor = getCoverageOpacityFactor();
+  const strongViolet = '#7c6cff';
+  const weakWhite = '#ffffff';
+
+  g.gridData.forEach(cell => {
+    const delta = metersToLatLngDelta(cell.lat, cell.sizeM / 2);
+    const intensity = cellHeatIntensity(cell);
+    const fillColor = interpolateColor(weakWhite, strongViolet, intensity);
+    const strokeColor = interpolateColor('#e5e7eb', strongViolet, intensity);
+
+    let baseFillOpacity = 0.10 + (0.60 * intensity);
+    let baseStrokeOpacity = 0.04 + (0.16 * intensity);
+
+    if (cell.status === 'fail') {
+      baseFillOpacity = 0.03;
+      baseStrokeOpacity = 0.02;
+    }
+
+    const rect = L.rectangle([
+      [cell.lat - delta.dLat, cell.lng - delta.dLng],
+      [cell.lat + delta.dLat, cell.lng + delta.dLng]
+    ], {
+      pane: 'overlayPane',
+      bubblingMouseEvents: false,
+      stroke: true,
+      weight: 1.2,
+      color: strokeColor,
+      opacity: baseStrokeOpacity * opacityFactor,
+      fillColor: fillColor,
+      fillOpacity: baseFillOpacity * opacityFactor,
+      interactive: true
+    }).addTo(gatewayCoverageGridLayer);
+
+    const marginText = typeof cell.margin === 'number' ? `${cell.margin.toFixed(1)} dB` : 'n/d';
+    const distanceText = typeof cell.distanceM === 'number' ? `${(cell.distanceM / 1000).toFixed(2)} km` : 'n/d';
+    rect.bindPopup(`
+      <b>${cell.gatewayName || 'Gateway'}</b><br>
+      Status: ${cell.status}<br>
+      Distância: ${distanceText}<br>
+      Margem: ${marginText}
+    `);
+
+    rect.on('click', function(e) {
+      renderCellDiagnostic(cell);
+      this.openPopup(e.latlng);
+      if (e.originalEvent) {
+        e.originalEvent.preventDefault();
+        e.originalEvent.stopPropagation();
+      }
+    });
+
+    g.gridLayers.push(rect);
+  });
+}
+
+function updateGatewayLabel(g) {
+  g.marker.unbindTooltip();
+  if (chkShowGatewayNames.checked) {
+    const scale = getMapObjectScale();
+    g.marker.bindTooltip(g.name, {
+      permanent: true,
+      direction: 'top',
+      offset: [0, Math.round(-22 * scale)],
+      className: 'gateway-label'
+    });
+  }
+}
+
+function updateGatewayPopup(g) {
+  const cellCount = Array.isArray(g.gridData) ? g.gridData.length : 0;
+  g.marker.bindPopup(`
+    <b>${g.name}</b><br>
+    Lat: ${g.lat.toFixed(6)}<br>
+    Lng: ${g.lng.toFixed(6)}<br>
+    Fonte: ${g.source}<br>
+    Células calculadas: ${cellCount}
+  `);
+}
+
+function updateGatewayVisuals(g) {
+  drawGatewayGrid(g);
+  if (map.hasLayer(gatewayCoverageGridLayer)) {
+    gatewayCoverageGridLayer.eachLayer(layer => {
+      if (layer.bringToFront) layer.bringToFront();
+    });
+  }
+  updateGatewayLabel(g);
+  updateGatewayPopup(g);
+}
+
+function renderGatewaySuggestStats(data=null) {
+  if (!data) {
+    gatewaySuggestStats.innerHTML = 'Aguardando geração de clusters ou sugestão automática.';
+    return;
+  }
+
+  gatewaySuggestStats.innerHTML = `
+    <b>Clusters:</b> ${data.clusters ?? 'n/d'}<br>
+    <b>Endpoints na amostra:</b> ${data.sampledEndpoints ?? 'n/d'}<br>
+    <b>Candidatos por cluster:</b> ${data.candidatesPerCluster ?? 'n/d'}<br>
+    <b>Gateways gerados:</b> ${data.created ?? 'n/d'}<br>
+    <b>Modo:</b> ${data.mode ?? 'n/d'}<br>
+    <b>Uso de zonas:</b> ${data.suggestZoneMode ?? 'n/d'}<br>
+    <b>Peso da altitude:</b> ${data.altitudeWeight ?? 'n/d'}<br>
+    <b>Clutter:</b> ${clutterMode.value} | ${clutterRadiusM.value} m
+  `;
+}
+
+function clearSuggestClusterVisuals() {
+  suggestClusterVisuals.forEach(v => {
+    if (v.shape) suggestClusterLayer.removeLayer(v.shape);
+    if (v.label) suggestClusterLayer.removeLayer(v.label);
+    if (Array.isArray(v.hullMarkers)) v.hullMarkers.forEach(m => suggestClusterLayer.removeLayer(m));
+  });
+  suggestClusterVisuals = [];
+}
+
+function pointInPolygon(lat, lng, polygon) {
+  if (!Array.isArray(polygon) || polygon.length < 3) return false;
+  let inside = false;
+  for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
+    const yi = polygon[i][0], xi = polygon[i][1];
+    const yj = polygon[j][0], xj = polygon[j][1];
+    const intersect = ((yi > lat) !== (yj > lat)) &&
+      (lng < ((xj - xi) * (lat - yi)) / ((yj - yi) || 1e-12) + xi);
+    if (intersect) inside = !inside;
+  }
+  return inside;
+}
+
+function clusterHullCross(o, a, b) {
+  return (a.lng - o.lng) * (b.lat - o.lat) - (a.lat - o.lat) * (b.lng - o.lng);
+}
+
+function clusterHull(cluster) {
+  const pts = cluster.points
+    .map(p => ({ lat: Number(p.lat), lng: Number(p.lng), ref: p }))
+    .filter(p => Number.isFinite(p.lat) && Number.isFinite(p.lng))
+    .sort((p1, p2) => p1.lng === p2.lng ? p1.lat - p2.lat : p1.lng - p2.lng);
+
+  if (pts.length <= 1) return pts;
+
+  const lower = [];
+  for (const p of pts) {
+    while (lower.length >= 2 && clusterHullCross(lower[lower.length - 2], lower[lower.length - 1], p) <= 0) {
+      lower.pop();
+    }
+    lower.push(p);
+  }
+
+  const upper = [];
+  for (let i = pts.length - 1; i >= 0; i--) {
+    const p = pts[i];
+    while (upper.length >= 2 && clusterHullCross(upper[upper.length - 2], upper[upper.length - 1], p) <= 0) {
+      upper.pop();
+    }
+    upper.push(p);
+  }
+
+  upper.pop();
+  lower.pop();
+  return lower.concat(upper);
+}
+
+function normalizeSuggestedClusters(rawClusters) {
+  return (rawClusters || []).map((clusterPoints, index) => ({
+    id: `CL-${index + 1}`,
+    name: `Cluster ${index + 1}`,
+    points: clusterPoints.slice(),
+    included: true
+  }));
+}
+
+function setClusterSelection(clusterId, selected) {
+  if (selected) selectedClusterIds.add(clusterId);
+  else selectedClusterIds.delete(clusterId);
+  renderSuggestClusters(currentSuggestedClusters);
+}
+
+function toggleClusterSelection(clusterId) {
+  if (!clusterSelectMode) return;
+  if (selectedClusterIds.has(clusterId)) selectedClusterIds.delete(clusterId);
+  else selectedClusterIds.add(clusterId);
+  renderSuggestClusters(currentSuggestedClusters);
+}
+
+function drawSuggestClusterVisual(cluster, index) {
+  if (!cluster || !cluster.points || !cluster.points.length) return;
+
+  const hull = clusterHull(cluster);
+  const hullLatLngs = hull.map(p => [p.lat, p.lng]);
+  const hullMarkers = [];
+  let shape = null;
+  const selected = selectedClusterIds.has(cluster.id);
+  const stroke = selected ? '#16a34a' : '#7c6cff';
+  const fill = selected ? '#16a34a' : '#7c6cff';
+  const markerColor = selected ? '#15803d' : '#ef4444';
+
+  if (hullLatLngs.length >= 3) {
+    shape = L.polygon(hullLatLngs, {
+      color: stroke,
+      weight: selected ? 3 : 2,
+      dashArray: '5,4',
+      fillColor: fill,
+      fillOpacity: selected ? 0.14 : 0.08
+    }).addTo(suggestClusterLayer);
+  } else if (hullLatLngs.length === 2) {
+    shape = L.polyline(hullLatLngs, {
+      color: stroke,
+      weight: selected ? 3 : 2,
+      dashArray: '5,4'
+    }).addTo(suggestClusterLayer);
+  } else {
+    shape = L.circleMarker(hullLatLngs[0], {
+      radius: selected ? 14 : 12,
+      color: stroke,
+      weight: 2,
+      fillColor: fill,
+      fillOpacity: selected ? 0.14 : 0.08
+    }).addTo(suggestClusterLayer);
+  }
+
+  hull.forEach((p, i) => {
+    const marker = L.circleMarker([p.lat, p.lng], {
+      radius: selected ? 6 : 5,
+      color: markerColor,
+      weight: 2,
+      fillColor: markerColor,
+      fillOpacity: 0.95
+    }).addTo(suggestClusterLayer);
+    marker.bindPopup(`<b>${cluster.name}</b><br>Ponto de contorno ${i + 1}`);
+    marker.on('click', () => toggleClusterSelection(cluster.id));
+    hullMarkers.push(marker);
+  });
+
+  const centroid = clusterCentroid(cluster.points);
+  const label = L.marker([centroid.lat, centroid.lng], {
+    icon: L.divIcon({
+      className: '',
+      html: `<div style="background:${selected ? 'rgba(22,163,74,0.95)' : 'rgba(124,108,255,0.92)'};color:#fff;padding:2px 6px;border-radius:999px;font-size:10px;font-weight:bold;border:1px solid rgba(255,255,255,0.9);">${cluster.name}</div>`
+    })
+  }).addTo(suggestClusterLayer);
+
+  const popup = `<b>${cluster.name}</b><br>Endpoints: ${cluster.points.length}${clusterSelectMode ? '<br>Clique para selecionar' : ''}`;
+  shape.bindPopup(popup);
+  label.bindPopup(popup);
+  shape.on('click', () => toggleClusterSelection(cluster.id));
+  label.on('click', () => toggleClusterSelection(cluster.id));
+
+  suggestClusterVisuals.push({ shape, label, hullMarkers });
+}
+
+function renderSuggestClusters(clusters) {
+  clearSuggestClusterVisuals();
+  (clusters || []).forEach((cluster, index) => drawSuggestClusterVisual(cluster, index));
+  renderClusterStatsCard();
+  renderProjectDataCard();
+  applyVisibility();
+}
+
+function refreshClusterNames() {
+  currentSuggestedClusters.forEach((cluster, index) => {
+    cluster.name = `Cluster ${index + 1}`;
+    if (cluster.included === undefined) cluster.included = true;
+  });
+}
+
+function mergeSelectedClusters() {
+  const ids = [...selectedClusterIds];
+  if (ids.length < 2) {
+    showStatus('Selecione pelo menos 2 clusters para unir.', false);
+    return;
+  }
+
+  clusterMergeHistory.push(currentSuggestedClusters.map(c => ({
+    id: c.id,
+    name: c.name,
+    points: c.points.slice()
+  })));
+
+  const selected = currentSuggestedClusters.filter(c => selectedClusterIds.has(c.id));
+  const mergedPoints = selected.flatMap(c => c.points);
+  const mergedCluster = {
+    id: `CL-${Date.now()}`,
+    name: 'Cluster unido',
+    points: mergedPoints
+  };
+
+  currentSuggestedClusters = currentSuggestedClusters.filter(c => !selectedClusterIds.has(c.id));
+  mergedCluster.included = true;
+  currentSuggestedClusters.push(mergedCluster);
+  refreshClusterNames();
+  selectedClusterIds.clear();
+  renderSuggestClusters(currentSuggestedClusters);
+  renderGatewaySuggestStats({
+    clusters: currentSuggestedClusters.length,
+    sampledEndpoints: currentSuggestedClusters.reduce((acc, c) => acc + c.points.length, 0),
+    candidatesPerCluster: 0,
+    created: gateways.filter(g => g.source === 'auto-cluster').length,
+    mode: optimizationModeInput.value
+  });
+  showStatus('Clusters selecionados unidos com sucesso.');
+}
+
+function undoClusterMerge() {
+  if (!clusterMergeHistory.length) {
+    showStatus('Não há união para desfazer.', false);
+    return;
+  }
+  currentSuggestedClusters = clusterMergeHistory.pop().map(c => ({ ...c, included: c.included !== false }));
+  selectedClusterIds.clear();
+  refreshClusterNames();
+  renderSuggestClusters(currentSuggestedClusters);
+  renderGatewaySuggestStats({
+    clusters: currentSuggestedClusters.length,
+    sampledEndpoints: currentSuggestedClusters.reduce((acc, c) => acc + c.points.length, 0),
+    candidatesPerCluster: 0,
+    created: gateways.filter(g => g.source === 'auto-cluster').length,
+    mode: optimizationModeInput.value
+  });
+  showStatus('Última união desfeita.');
+}
+
+function buildSuggestedClusters() {
+  if (!points.length) {
+    showStatus('Adicione endpoints antes de gerar clusters.', false);
+    return;
+  }
+
+  const thresholdM = Number(clusterDistanceMInput.value || 1200);
+  const maxGateways = Number(maxSuggestedGatewaysInput.value || 5);
+
+  startClusterProgress();
+  setClusterProgress(5, 'Etapa 1/4 • Organizando endpoints para gerar clusters...');
+
+  try {
+    const raw = clusterEndpointsGreedy(points, thresholdM, maxGateways);
+    if (clusterGenerationCancelled) {
+      setClusterProgress(100, 'Geração de clusters cancelada.');
+      showStatus('Geração de clusters cancelada.', false);
+      return;
+    }
+
+    setClusterProgress(50, 'Etapa 2/4 • Normalizando clusters e preparando nomes...');
+    currentSuggestedClusters = normalizeSuggestedClusters(raw);
+    selectedClusterIds.clear();
+    clusterMergeHistory = [];
+
+    setClusterProgress(80, 'Etapa 3/4 • Desenhando clusters no mapa...');
+    renderSuggestClusters(currentSuggestedClusters);
+
+    setClusterProgress(100, 'Etapa 4/4 • Clusters gerados com sucesso.');
+    renderGatewaySuggestStats({
+      clusters: currentSuggestedClusters.length,
+      sampledEndpoints: currentSuggestedClusters.reduce((acc, c) => acc + c.points.length, 0),
+      candidatesPerCluster: 0,
+      created: gateways.filter(g => g.source === 'auto-cluster').length,
+      mode: optimizationModeInput.value
+    });
+    showStatus(`${currentSuggestedClusters.length} cluster(s) gerado(s) para análise.`);
+  } catch (error) {
+    console.error(error);
+    showStatus('Falha ao gerar clusters.', false);
+  } finally {
+    finishClusterProgress();
+  }
+}
+
+
+
+async function estimateGatewayScoreForEndpoint(endpoint, gateway, config) {
+  const distanceM = distanceMeters(endpoint.lat, endpoint.lng, gateway.lat, gateway.lng);
+  const estimatedEnvLoss = Number(inputs.environmentLossDb.value || 0);
+  const estimatedMargin = fastSignalMarginDb(distanceM, config, estimatedEnvLoss);
+
+  const gatewayGround = await getElevationCached(gateway.lat, gateway.lng);
+  const endpointGround = await getElevationCached(endpoint.lat, endpoint.lng);
+  const gatewayTop = gatewayGround + Number(config.gatewayHeight || 0);
+  const endpointTop = endpointGround + Number(config.endpointHeight || 0);
+  const heightDiff = gatewayTop - endpointTop;
+
+  const midLat = (gateway.lat + endpoint.lat) / 2;
+  const midLng = (gateway.lng + endpoint.lng) / 2;
+  const midGround = await getElevationCached(midLat, midLng);
+
+  const lineMidHeight = (gatewayTop + endpointTop) / 2;
+  const terrainIntrusion = Math.max(0, midGround - lineMidHeight);
+
+  const altitudeBonus = Math.max(0, heightDiff) * 0.08;
+  const terrainPenalty = terrainIntrusion * 1.2;
+
+  const score = estimatedMargin + altitudeBonus - terrainPenalty;
+
+  return {
+    score,
+    distanceM,
+    estimatedMargin,
+    altitudeBonus,
+    terrainPenalty,
+    gatewayGround,
+    endpointGround,
+    midGround,
+    heightDiff
+  };
+}
+
+
+async function buildClustersFromExistingGateways() {
+  if (!gateways.length) {
+    showStatus('Adicione ou importe gateways antes de gerar clusters por gateway.', false);
+    return;
+  }
+  if (!points.length) {
+    showStatus('Adicione endpoints antes de gerar clusters por gateway.', false);
+    return;
+  }
+
+  const mode = clusterFromGatewayMode.value || 'distance';
+  startClusterProgress();
+  setClusterProgress(5, 'Etapa 1/5 • Preparando associação de endpoints aos gateways existentes...');
+
+  try {
+    const clusterMap = new Map();
+    gateways.forEach((g, idx) => {
+      clusterMap.set(g.id, {
+        id: `CLGW-${idx + 1}`,
+        name: `Cluster ${g.name}`,
+        gatewayId: g.id,
+        gatewayName: g.name,
+        points: []
+      });
+    });
+
+    const config = getConfig();
+
+    for (let i = 0; i < points.length; i++) {
+      if (clusterGenerationCancelled) break;
+      const p = points[i];
+      let bestGateway = null;
+      let bestMetric = mode === 'distance' ? Infinity : -Infinity;
+
+      for (const g of gateways) {
+        if (mode === 'distance') {
+          const d = distanceMeters(p.lat, p.lng, g.lat, g.lng);
+          if (d < bestMetric) {
+            bestMetric = d;
+            bestGateway = g;
+          }
+        } else if (mode === 'coverage') {
+          const estimate = await estimateGatewayScoreForEndpoint(p, g, config);
+          if (estimate.score > bestMetric) {
+            bestMetric = estimate.score;
+            bestGateway = g;
+          }
+        }
+      }
+
+      if (bestGateway) {
+        clusterMap.get(bestGateway.id).points.push(p);
+      }
+
+      if (i % 10 === 0 || i === points.length - 1) {
+        const percent = 5 + ((i + 1) / Math.max(points.length, 1)) * 75;
+        const label = mode === 'distance'
+          ? `Etapa 2/5 • Comparando distância endpoint ↔ gateway • ${i + 1}/${points.length}`
+          : `Etapa 2/5 • Comparando margem rápida + relevo simplificado • ${i + 1}/${points.length}`;
+        setClusterProgress(percent, label);
+        await new Promise(resolve => setTimeout(resolve, 0));
+      }
+    }
+
+    if (clusterGenerationCancelled) {
+      setClusterProgress(100, 'Geração de clusters cancelada.');
+      showStatus('Geração de clusters cancelada.', false);
+      return;
+    }
+
+    setClusterProgress(85, 'Etapa 3/5 • Organizando endpoints dentro de cada cluster...');
+    currentSuggestedClusters = Array.from(clusterMap.values()).filter(c => c.points.length > 0);
+    selectedClusterIds.clear();
+    clusterMergeHistory = [];
+    refreshClusterNames();
+
+    setClusterProgress(95, 'Etapa 4/5 • Desenhando clusters no mapa...');
+    renderSuggestClusters(currentSuggestedClusters);
+
+    renderGatewaySuggestStats({
+      clusters: currentSuggestedClusters.length,
+      sampledEndpoints: currentSuggestedClusters.reduce((acc, c) => acc + c.points.length, 0),
+      candidatesPerCluster: gateways.length,
+      created: gateways.filter(g => g.source === 'auto-cluster').length,
+      mode: mode === 'distance' ? 'por gateway (distância)' : 'por gateway (cobertura estimada + relevo)'
+    });
+
+    setClusterProgress(100, 'Etapa 5/5 • Clusters por gateway gerados com sucesso.');
+    showStatus(`${currentSuggestedClusters.length} cluster(s) gerado(s) com base nos gateways existentes.`);
+  } catch (error) {
+    console.error(error);
+    showStatus('Falha ao gerar clusters por gateway.', false);
+  } finally {
+    finishClusterProgress();
+  }
+}
+
+function clearSuggestedClusters() {
+  currentSuggestedClusters = [];
+  clusterGenerationCancelled = false;
+  gatewaySuggestCancelled = false;
+  selectedClusterIds.clear();
+  clusterMergeHistory = [];
+  clusterSelectMode = false;
+  drawManualClusterMode = false;
+  if (typeof btnToggleClusterSelect !== 'undefined' && btnToggleClusterSelect) btnToggleClusterSelect.textContent = 'Selecionar clusters';
+  if (typeof btnIncludeSelectedClusters !== 'undefined' && btnIncludeSelectedClusters) btnIncludeSelectedClusters.textContent = 'Desenhar / fechar cluster';
+  if (manualClusterDraftLine) {
+    map.removeLayer(manualClusterDraftLine);
+    manualClusterDraftLine = null;
+  }
+  manualClusterDraftPoints = [];
+  if (map.doubleClickZoom && !map.doubleClickZoom.enabled()) map.doubleClickZoom.enable();
+  clearSuggestClusterVisuals();
+  renderClusterStatsCard();
+  renderProjectDataCard();
+  renderGatewaySuggestStats(null);
+  if (btnFooterCancelClusterGeneration) btnFooterCancelClusterGeneration.style.display = 'none';
+  if (btnFooterCancelGridCoverage) btnFooterCancelGridCoverage.style.display = 'none';
+  applyVisibility();
+}
+
+function mergeSelectedClusters() {
+  const ids = [...selectedClusterIds];
+  if (ids.length < 2) {
+    showStatus('Selecione pelo menos 2 clusters para unir.', false);
+    return;
+  }
+
+  clusterMergeHistory.push(currentSuggestedClusters.map(c => ({
+    id: c.id,
+    name: c.name,
+    points: c.points.slice()
+  })));
+
+  const selected = currentSuggestedClusters.filter(c => selectedClusterIds.has(c.id));
+  const mergedPoints = selected.flatMap(c => c.points);
+  const mergedCluster = {
+    id: `CL-${Date.now()}`,
+    name: 'Cluster unido',
+    points: mergedPoints
+  };
+
+  currentSuggestedClusters = currentSuggestedClusters.filter(c => !selectedClusterIds.has(c.id));
+  mergedCluster.included = true;
+  currentSuggestedClusters.push(mergedCluster);
+  refreshClusterNames();
+  selectedClusterIds.clear();
+  renderSuggestClusters(currentSuggestedClusters);
+  renderGatewaySuggestStats({
+    clusters: currentSuggestedClusters.length,
+    sampledEndpoints: currentSuggestedClusters.reduce((acc, c) => acc + c.points.length, 0),
+    candidatesPerCluster: 0,
+    created: gateways.filter(g => g.source === 'auto-cluster').length,
+    mode: optimizationModeInput.value
+  });
+  showStatus('Clusters selecionados unidos com sucesso.');
+}
+
+function undoClusterMerge() {
+  if (!clusterMergeHistory.length) {
+    showStatus('Não há união para desfazer.', false);
+    return;
+  }
+  currentSuggestedClusters = clusterMergeHistory.pop().map(c => ({ ...c, included: c.included !== false }));
+  selectedClusterIds.clear();
+  refreshClusterNames();
+  renderSuggestClusters(currentSuggestedClusters);
+  renderGatewaySuggestStats({
+    clusters: currentSuggestedClusters.length,
+    sampledEndpoints: currentSuggestedClusters.reduce((acc, c) => acc + c.points.length, 0),
+    candidatesPerCluster: 0,
+    created: gateways.filter(g => g.source === 'auto-cluster').length,
+    mode: optimizationModeInput.value
+  });
+  showStatus('Última união desfeita.');
+}
+
+function startManualClusterDraft() {
+  drawManualClusterMode = true;
+  clusterSelectMode = false;
+  selectedClusterIds.clear();
+  if (typeof btnToggleClusterSelect !== 'undefined' && btnToggleClusterSelect) {
+    btnToggleClusterSelect.textContent = 'Selecionar clusters';
+  }
+  if (typeof btnIncludeSelectedClusters !== 'undefined' && btnIncludeSelectedClusters) {
+    btnIncludeSelectedClusters.textContent = 'Fechar cluster desenhado';
+  }
+  manualClusterDraftPoints = [];
+  if (manualClusterDraftLine) {
+    map.removeLayer(manualClusterDraftLine);
+    manualClusterDraftLine = null;
+  }
+  if (map.doubleClickZoom && map.doubleClickZoom.enabled()) {
+    map.doubleClickZoom.disable();
+  }
+  renderSuggestClusters(currentSuggestedClusters);
+  showStatus('Modo desenho de cluster ativado. Clique no mapa para criar a área e clique no botão novamente para fechar.');
+}
+
+function redrawManualClusterDraft() {
+  if (manualClusterDraftLine) map.removeLayer(manualClusterDraftLine);
+  if (manualClusterDraftPoints.length) {
+    manualClusterDraftLine = L.polyline(manualClusterDraftPoints, {
+      color: '#16a34a',
+      weight: 2,
+      dashArray: '5,4'
+    }).addTo(map);
+  }
+}
+
+function finishManualClusterDraft() {
+  if (manualClusterDraftPoints.length < 3) {
+    drawManualClusterMode = false;
+    manualClusterDraftPoints = [];
+    if (manualClusterDraftLine) {
+      map.removeLayer(manualClusterDraftLine);
+      manualClusterDraftLine = null;
+    }
+    if (map.doubleClickZoom && !map.doubleClickZoom.enabled()) map.doubleClickZoom.enable();
+    if (typeof btnIncludeSelectedClusters !== 'undefined' && btnIncludeSelectedClusters) {
+      btnIncludeSelectedClusters.textContent = 'Desenhar / fechar cluster';
+    }
+    showStatus('Cluster manual cancelado. São necessários pelo menos 3 pontos.', false);
+    return;
+  }
+
+  const selectedPoints = points.filter(p => pointInPolygon(p.lat, p.lng, manualClusterDraftPoints));
+  if (!selectedPoints.length) {
+    drawManualClusterMode = false;
+    manualClusterDraftPoints = [];
+    if (manualClusterDraftLine) {
+      map.removeLayer(manualClusterDraftLine);
+      manualClusterDraftLine = null;
+    }
+    if (map.doubleClickZoom && !map.doubleClickZoom.enabled()) map.doubleClickZoom.enable();
+    if (typeof btnIncludeSelectedClusters !== 'undefined' && btnIncludeSelectedClusters) {
+      btnIncludeSelectedClusters.textContent = 'Desenhar / fechar cluster';
+    }
+    showStatus('Nenhum endpoint encontrado dentro da área desenhada.', false);
+    return;
+  }
+
+  clusterMergeHistory.push(currentSuggestedClusters.map(c => ({
+    id: c.id,
+    name: c.name,
+    points: c.points.slice()
+  })));
+
+  const selectedKeys = new Set(selectedPoints.map(p => p.sourceKey || `${Number(p.lat).toFixed(6)}|${Number(p.lng).toFixed(6)}|${p.name || ''}`));
+
+  currentSuggestedClusters.forEach(cluster => {
+    cluster.points = cluster.points.filter(p => {
+      const key = p.sourceKey || `${Number(p.lat).toFixed(6)}|${Number(p.lng).toFixed(6)}|${p.name || ''}`;
+      return !selectedKeys.has(key);
+    });
+  });
+  currentSuggestedClusters = currentSuggestedClusters.filter(cluster => cluster.points.length > 0);
+
+  currentSuggestedClusters.push({
+    id: `CL-${Date.now()}`,
+    name: 'Cluster manual',
+    points: selectedPoints.slice()
+  });
+
+  refreshClusterNames();
+  renderSuggestClusters(currentSuggestedClusters);
+  renderGatewaySuggestStats({
+    clusters: currentSuggestedClusters.length,
+    sampledEndpoints: currentSuggestedClusters.reduce((acc, c) => acc + c.points.length, 0),
+    candidatesPerCluster: 0,
+    created: gateways.filter(g => g.source === 'auto-cluster').length,
+    mode: optimizationModeInput.value
+  });
+
+  drawManualClusterMode = false;
+  manualClusterDraftPoints = [];
+  if (manualClusterDraftLine) {
+    map.removeLayer(manualClusterDraftLine);
+    manualClusterDraftLine = null;
+  }
+  if (map.doubleClickZoom && !map.doubleClickZoom.enabled()) map.doubleClickZoom.enable();
+  if (typeof btnIncludeSelectedClusters !== 'undefined' && btnIncludeSelectedClusters) {
+    btnIncludeSelectedClusters.textContent = 'Desenhar / fechar cluster';
+  }
+  showStatus(`Novo cluster criado com ${selectedPoints.length} endpoint(s).`);
+}
+
+function includeSelectedClusters() {
+  if (drawManualClusterMode) {
+    finishManualClusterDraft();
+  } else {
+    startManualClusterDraft();
+  }
+}
+
+function excludeSelectedClusters() {
+  const ids = [...selectedClusterIds];
+  if (!ids.length) {
+    showStatus('Selecione pelo menos 1 cluster para excluir.', false);
+    return;
+  }
+
+  clusterMergeHistory.push(currentSuggestedClusters.map(c => ({
+    id: c.id,
+    name: c.name,
+    points: c.points.slice(),
+    included: c.included !== false
+  })));
+
+  if (chkDeleteClusterEndpoints.checked) {
+    const sourceKeysToDelete = new Set();
+    currentSuggestedClusters.forEach(cluster => {
+      if (selectedClusterIds.has(cluster.id)) {
+        cluster.points.forEach(p => {
+          const key = p.sourceKey || `${Number(p.lat).toFixed(6)}|${Number(p.lng).toFixed(6)}|${p.name || ''}`;
+          sourceKeysToDelete.add(key);
+        });
+      }
+    });
+
+    points.forEach(p => {
+      const key = p.sourceKey || `${Number(p.lat).toFixed(6)}|${Number(p.lng).toFixed(6)}|${p.name || ''}`;
+      if (sourceKeysToDelete.has(key)) {
+        if (p.marker) pointLayer.removeLayer(p.marker);
+        if (p.clusterMarker) pointClusterLayer.removeLayer(p.clusterMarker);
+      }
+    });
+
+    points = points.filter(p => {
+      const key = p.sourceKey || `${Number(p.lat).toFixed(6)}|${Number(p.lng).toFixed(6)}|${p.name || ''}`;
+      return !sourceKeysToDelete.has(key);
+    });
+
+    currentSuggestedClusters = currentSuggestedClusters.filter(cluster => !selectedClusterIds.has(cluster.id));
+    currentSuggestedClusters.forEach(cluster => {
+      cluster.points = cluster.points.filter(p => {
+        const key = p.sourceKey || `${Number(p.lat).toFixed(6)}|${Number(p.lng).toFixed(6)}|${p.name || ''}`;
+        return !sourceKeysToDelete.has(key);
+      });
+    });
+    currentSuggestedClusters = currentSuggestedClusters.filter(cluster => cluster.points.length > 0);
+
+    refreshClusterNames();
+    selectedClusterIds.clear();
+    syncPointLayers();
+    refreshLists();
+    renderEndpointStats();
+    renderSuggestClusters(currentSuggestedClusters);
+    renderGatewaySuggestStats({
+      clusters: currentSuggestedClusters.length,
+      sampledEndpoints: currentSuggestedClusters.reduce((acc, c) => acc + c.points.length, 0),
+      candidatesPerCluster: 0,
+      created: gateways.filter(g => g.source === 'auto-cluster').length,
+      mode: optimizationModeInput.value
+    });
+    showStatus('Clusters e endpoints selecionados excluídos definitivamente.');
+    return;
+  }
+
+  currentSuggestedClusters = currentSuggestedClusters.filter(cluster => !selectedClusterIds.has(cluster.id));
+  refreshClusterNames();
+  selectedClusterIds.clear();
+  renderSuggestClusters(currentSuggestedClusters);
+  renderGatewaySuggestStats({
+    clusters: currentSuggestedClusters.length,
+    sampledEndpoints: currentSuggestedClusters.reduce((acc, c) => acc + c.points.length, 0),
+    candidatesPerCluster: 0,
+    created: gateways.filter(g => g.source === 'auto-cluster').length,
+    mode: optimizationModeInput.value
+  });
+  showStatus('Clusters selecionados excluídos definitivamente.');
+}
+
+function toggleClusterSelectMode() {
+  clusterSelectMode = !clusterSelectMode;
+  btnToggleClusterSelect.textContent = clusterSelectMode ? 'Sair da seleção' : 'Selecionar clusters';
+  if (!clusterSelectMode) selectedClusterIds.clear();
+  renderSuggestClusters(currentSuggestedClusters);
+  showStatus(clusterSelectMode ? 'Modo de seleção de clusters ativado.' : 'Modo de seleção de clusters desativado.');
+}
+
+function removeSuggestedGateways() {
+  const keep = [];
+  gateways.forEach(g => {
+    if (g.source === 'auto-cluster') {
+      gatewayIconLayer.removeLayer(g.marker);
+      clearGatewayGrid(g);
+    } else {
+      keep.push(g);
+    }
+  });
+  gateways = keep;
+  refreshLists();
+}
+
+function clusterEndpointsGreedy(endpointList, thresholdM, maxGateways) {
+  if (!endpointList.length) return [];
+
+  const buckets = new Map();
+  endpointList.forEach(p => {
+    const delta = metersToLatLngDelta(p.lat, thresholdM);
+    const cellLat = Math.floor(p.lat / Math.max(delta.dLat, 1e-9));
+    const cellLng = Math.floor(p.lng / Math.max(delta.dLng, 1e-9));
+    const key = `${cellLat}|${cellLng}`;
+    if (!buckets.has(key)) buckets.set(key, []);
+    buckets.get(key).push(p);
+  });
+
+  const clusters = Array.from(buckets.values())
+    .sort((a, b) => b.length - a.length)
+    .slice(0, maxGateways);
+
+  if (!clusters.length) return [endpointList.slice(0, Math.min(endpointList.length, maxGateways))];
+
+  const assigned = new Set(clusters.flat().map(p => p.id));
+  const leftovers = endpointList.filter(p => !assigned.has(p.id));
+
+  leftovers.forEach(candidate => {
+    let bestCluster = 0;
+    let bestDistance = Infinity;
+    clusters.forEach((cluster, idx) => {
+      const centroid = clusterCentroid(cluster);
+      const d = distanceMeters(centroid.lat, centroid.lng, candidate.lat, candidate.lng);
+      if (d < bestDistance) {
+        bestDistance = d;
+        bestCluster = idx;
+      }
+    });
+    clusters[bestCluster].push(candidate);
+  });
+
+  return clusters;
+}
+
+function clusterCentroid(cluster) {
+  const lat = cluster.reduce((acc, p) => acc + p.lat, 0) / cluster.length;
+  const lng = cluster.reduce((acc, p) => acc + p.lng, 0) / cluster.length;
+  return { lat, lng };
+}
+
+function destinationPoint(lat, lng, bearingDeg, distanceM) {
+  const R = 6371000;
+  const brng = deg2rad(bearingDeg);
+  const lat1 = deg2rad(lat);
+  const lon1 = deg2rad(lng);
+  const ang = distanceM / R;
+
+  const lat2 = Math.asin(
+    Math.sin(lat1) * Math.cos(ang) +
+    Math.cos(lat1) * Math.sin(ang) * Math.cos(brng)
+  );
+  const lon2 = lon1 + Math.atan2(
+    Math.sin(brng) * Math.sin(ang) * Math.cos(lat1),
+    Math.cos(ang) - Math.sin(lat1) * Math.sin(lat2)
+  );
+  return [rad2deg(lat2), rad2deg(lon2)];
+}
+
+function sampleClusterEndpoints(cluster, maxSize) {
+  if (cluster.length <= maxSize) return cluster.slice();
+  const sampled = [];
+  const step = cluster.length / maxSize;
+  for (let i = 0; i < maxSize; i++) {
+    const idx = Math.min(cluster.length - 1, Math.floor(i * step));
+    sampled.push(cluster[idx]);
+  }
+  return sampled;
+}
+
+function fastSignalMarginDb(distanceM, config, extraEnvironmentLoss=0) {
+  const gatewayEirp = config.gatewayTxPower + config.gatewayAntennaGain - config.gatewayLosses;
+  const endpointEirp = config.endpointTxPower + config.endpointAntennaGain - config.endpointLosses;
+  const loss = fsplDb(distanceM, config.frequencyMhz);
+  const envLoss = extraEnvironmentLoss;
+  const rxUplink = endpointEirp - loss - envLoss;
+  const rxDownlink = gatewayEirp - loss - envLoss;
+  const worstRx = Math.min(rxUplink, rxDownlink);
+  return worstRx - config.minSensitivity;
+}
+
+async function scoreCandidateForCluster(candidateLat, candidateLng, cluster, config, mode='rapido') {
+  const tempGateway = { lat: candidateLat, lng: candidateLng, name: 'Candidato' };
+  const autoClutterInfo = await fetchAutomaticClutterInfo(candidateLat, candidateLng, Number(clutterRadiusM.value || 80));
+
+  let ok = 0, marginal = 0, fail = 0, sumMargin = 0;
+
+  if (mode === 'rapido') {
+    const envLoss = await environmentLossAtPoint(candidateLat, candidateLng);
+    for (const endpoint of cluster) {
+      const distanceM = distanceMeters(candidateLat, candidateLng, endpoint.lat, endpoint.lng);
+      let margin = fastSignalMarginDb(distanceM, config, envLoss);
+      if (distanceM > config.baseRadiusKm * 1000) margin = -999;
+
+      if (margin >= 6) ok++;
+      else if (margin >= 0) marginal++;
+      else fail++;
+
+      if (Number.isFinite(margin) && margin > -999) sumMargin += margin;
+    }
+  } else {
+    const gatewayGround = await getElevationCached(candidateLat, candidateLng);
+    for (const endpoint of cluster) {
+      const result = await evaluateCell(tempGateway, endpoint.lat, endpoint.lng, config, gatewayGround);
+      if (result.status === 'ok') ok++;
+      else if (result.status === 'marginal') marginal++;
+      else fail++;
+      if (typeof result.margin === 'number') sumMargin += result.margin;
+    }
+  }
+
+  const altitude = await getElevationCached(candidateLat, candidateLng);
+  const avgMargin = cluster.length ? (sumMargin / cluster.length) : 0;
+  const clutterPenalty = autoClutterInfo.lossDb * 2;
+  const priorityMode = gatewayPriorityMode.value;
+
+  let score = 0;
+  if (priorityMode === 'altitude') {
+    score =
+      (altitude * 0.35) +
+      (ok * 4) +
+      (marginal * 1.5) -
+      (fail * 12) +
+      (avgMargin * 0.15) -
+      clutterPenalty;
+  } else if (priorityMode === 'cobertura') {
+    score =
+      (altitude * 0.05) +
+      (ok * 7) +
+      (marginal * 2.5) -
+      (fail * 12) +
+      (avgMargin * 0.3) -
+      clutterPenalty;
+  } else {
+    score =
+      (altitude * 0.12) +
+      (ok * 5) +
+      (marginal * 2) -
+      (fail * 10) +
+      (avgMargin * 0.2) -
+      clutterPenalty;
+  }
+
+  return { score, ok, marginal, fail, avgMargin, altitude, autoClutterInfo };
+}
+
+async function suggestGatewaysFromEndpoints() {
+  if (!points.length) {
+    showStatus('Adicione endpoints antes de gerar gateways sugeridos.', false);
+    return;
+  }
+  if (!currentSuggestedClusters.length) {
+    showStatus('Gere os clusters primeiro.', false);
+    return;
+  }
+
+  const searchRadiusM = Number(searchRadiusMInput.value || 600);
+  const searchStepM = Number(searchStepMInput.value || 100);
+  const optimizationSampleSize = Number(optimizationSampleSizeInput.value || 120);
+  const optimizationMode = optimizationModeInput.value;
+  const config = getConfig();
+  const maxCandidates = 33;
+
+  removeSuggestedGateways();
+  startGatewaySuggestProgress();
+  setGatewaySuggestProgress(0, 'Iniciando sugestão automática de gateways...');
+  showStatus('Buscando melhor posição técnica para os gateways sugeridos...');
+
+  const clusters = currentSuggestedClusters.slice();
+  renderGatewaySuggestStats({
+    clusters: clusters.length,
+    sampledEndpoints: 0,
+    candidatesPerCluster: 0,
+    created: 0,
+    mode: optimizationMode
+  });
+  let created = 0;
+  let processed = 0;
+  let totalSampledEndpoints = 0;
+  let candidatesPerCluster = 0;
+
+  try {
+    for (const cluster of clusters) {
+      if (gatewaySuggestCancelled) break;
+      const sampledCluster = sampleClusterEndpoints(cluster.points, optimizationSampleSize);
+      totalSampledEndpoints += sampledCluster.length;
+      const centroid = clusterCentroid(sampledCluster);
+      const candidates = [[centroid.lat, centroid.lng]];
+      for (let dist = searchStepM; dist <= searchRadiusM; dist += searchStepM) {
+        for (let bearing = 0; bearing < 360; bearing += 60) {
+          candidates.push(destinationPoint(centroid.lat, centroid.lng, bearing, dist));
+          if (candidates.length >= maxCandidates) break;
+        }
+        if (candidates.length >= maxCandidates) break;
+      }
+
+      candidatesPerCluster = Math.max(candidatesPerCluster, candidates.length);
+      let best = null;
+      for (let i = 0; i < candidates.length; i++) {
+        if (gatewaySuggestCancelled) break;
+        const [lat, lng] = candidates[i];
+        const result = await scoreCandidateForCluster(lat, lng, sampledCluster, config, optimizationMode);
+        if (!best) {
+          best = { lat, lng, ...result };
+        } else {
+          const priorityMode = gatewayPriorityMode.value;
+          if (priorityMode === 'altitude') {
+            const scoreClose = Math.abs(result.score - best.score) <= 8;
+            if (result.score > best.score || (scoreClose && result.altitude > (best.altitude || -999999))) {
+              best = { lat, lng, ...result };
+            }
+          } else {
+            if (result.score > best.score || (result.score === best.score && result.altitude > (best.altitude || -999999))) {
+              best = { lat, lng, ...result };
+            }
+          }
+        }
+        const percent = ((processed + ((i + 1) / Math.max(candidates.length, 1))) / clusters.length) * 100;
+        setGatewaySuggestProgress(percent, `Otimizando cluster ${processed + 1}/${clusters.length} • candidato ${i + 1}/${candidates.length}`);
+        renderGatewaySuggestStats({
+          clusters: clusters.length,
+          sampledEndpoints: totalSampledEndpoints,
+          candidatesPerCluster: candidates.length,
+          created,
+          mode: optimizationMode
+        });
+        if (i % 3 === 0) await new Promise(resolve => setTimeout(resolve, 0));
+      }
+
+      if (gatewaySuggestCancelled) break;
+
+      if (best) {
+        createGateway(best.lat, best.lng, 'auto-cluster', `AUTO-GW-${String(created + 1).padStart(2, '0')}`);
+        const g = gateways[gateways.length - 1];
+        g.optimization = {
+          endpoints: cluster.points.length,
+          sampledEndpoints: sampledCluster.length,
+          mode: optimizationMode,
+          score: best.score,
+          ok: best.ok,
+          marginal: best.marginal,
+          fail: best.fail,
+          avgMargin: best.avgMargin,
+          altitude: best.altitude
+        };
+        created++;
+      }
+      processed++;
+    }
+
+    refreshLists();
+    if (gatewaySuggestCancelled) {
+      renderGatewaySuggestStats({
+        clusters: clusters.length,
+        sampledEndpoints: totalSampledEndpoints,
+        candidatesPerCluster,
+        created,
+        mode: optimizationMode
+      });
+      setGatewaySuggestProgress(100, 'Geração cancelada.');
+      showStatus('Geração automática de gateways cancelada.', false);
+      return;
+    }
+    if (created) {
+      const bounds = gateways.filter(g => g.source === 'auto-cluster').map(g => [g.lat, g.lng]);
+      if (bounds.length) map.fitBounds(bounds, { padding:[30,30] });
+    }
+    renderGatewaySuggestStats({
+      clusters: clusters.length,
+      sampledEndpoints: totalSampledEndpoints,
+      candidatesPerCluster,
+      created,
+      mode: optimizationMode
+    });
+    setGatewaySuggestProgress(100, 'Sugestão automática concluída.');
+    showStatus(`${created} gateway(s) sugerido(s) com base nos clusters atuais.`);
+  } catch (error) {
+    console.error(error);
+    renderGatewaySuggestStats({ clusters: 'erro', sampledEndpoints: 'erro', candidatesPerCluster: 'erro', created: 0, mode: optimizationMode });
+    showStatus('Falha ao gerar gateways sugeridos.', false);
+  } finally {
+    finishGatewaySuggestProgress();
+  }
+}
+
+function createGateway(lat, lng, source='manual', name=null) {
+  const id = 'GW-' + String(gateways.length + 1).padStart(3, '0');
+  const marker = L.marker([lat, lng], { draggable: true, icon: createScaledGatewayIcon() }).addTo(gatewayIconLayer);
+
+  const g = {
+    id,
+    name: name || id,
+    lat,
+    lng,
+    source,
+    marker,
+    gridData: [],
+    gridLayers: []
+  };
+
+  marker.on('dragend', function(e) {
+    const pos = e.target.getLatLng();
+    g.lat = pos.lat;
+    g.lng = pos.lng;
+    g.gridData = [];
+    g.optimization = null;
+    clearGatewayGrid(g);
+    updateGatewayVisuals(g);
+    refreshLists();
+    showStatus(`Gateway ${g.name} reposicionado.`);
+  });
+
+  gateways.push(g);
+  updateGatewayVisuals(g);
+  refreshLists();
+  applyVisibility();
+  return g;
+}
+
+function createPointObject(lat, lng, source='manual', name=null) {
+  const id = 'PT-' + String(points.length + 1).padStart(3, '0');
+  const sourceKey = `${Number(lat).toFixed(6)}|${Number(lng).toFixed(6)}|${name || ''}`;
+
+  const point = {
+    id,
+    sourceKey,
+    name: name || id,
+    lat,
+    lng,
+    source,
+    marker: null,
+    clusterMarker: L.marker([lat, lng], { icon: createEndpointDivIcon('fail') }),
+    analysis: null
+  };
+
+  const popupHtml = `
+    <b>${point.name}</b><br>
+    Lat: ${lat.toFixed(6)}<br>
+    Lng: ${lng.toFixed(6)}<br>
+    Fonte: ${source}
+  `;
+  point.clusterMarker.bindPopup(popupHtml);
+  return point;
+}
+
+function finalizePointsImport(updateView=true) {
+  syncPointLayers();
+  refreshLists();
+  renderEndpointStats();
+  if (updateView) applyVisibility();
+}
+
+async function importPointsBatch(items, source, fileName='', progressPrefix='Importando endpoints') {
+  const bounds = [];
+  let imported = 0;
+
+  for (let start = 0; start < items.length; start += ENDPOINT_IMPORT_BATCH_SIZE) {
+    if (endpointImportCancelled) break;
+    const batch = items.slice(start, start + ENDPOINT_IMPORT_BATCH_SIZE);
+
+    for (const item of batch) {
+      const lat = Number(item.lat);
+      const lng = Number(item.lng);
+      if (!Number.isFinite(lat) || !Number.isFinite(lng)) continue;
+      const point = createPointObject(lat, lng, source, item.name || item.id || null);
+      points.push(point);
+      bounds.push([lat, lng]);
+      imported += 1;
+    }
+
+    syncPointLayers();
+    const processed = Math.min(start + batch.length, items.length);
+    setEndpointImportProgress(
+      25 + ((processed / Math.max(items.length, 1)) * 75),
+      `${progressPrefix} ${processed}/${items.length}...`,
+      { stage: 'criando endpoints no mapa', processed, total: items.length, imported, fileName }
+    );
+    await new Promise(resolve => setTimeout(resolve, 0));
+  }
+
+  finalizePointsImport(false);
+  if (bounds.length && !endpointImportCancelled) map.fitBounds(bounds, { padding:[30,30] });
+  return { imported, bounds };
+}
+
+function addPoint(lat, lng, source='manual', name=null) {
+  const point = createPointObject(lat, lng, source, name);
+  points.push(point);
+  finalizePointsImport();
+}
+
+function removeGateway(id) {
+  const index = gateways.findIndex(g => g.id === id);
+  if (index === -1) return;
+  const g = gateways[index];
+  gatewayIconLayer.removeLayer(g.marker);
+  clearGatewayGrid(g);
+  gateways.splice(index, 1);
+  refreshLists();
+  showStatus('Gateway removido com sucesso.');
+}
+
+function zoomToGateway(id) {
+  const g = gateways.find(x => x.id === id);
+  if (!g) return;
+  map.setView([g.lat, g.lng], 16);
+  g.marker.openPopup();
+}
+
+function refreshLists() {
+  gatewayCount.textContent = gateways.length;
+  pointCount.textContent = points.length;
+
+  gatewayList.innerHTML = gateways.length ? gateways.map(g => `
+    <div class="item">
+      <b>${g.name}</b><br>
+      ${g.lat.toFixed(6)}, ${g.lng.toFixed(6)}<br>
+      <span class="pill">${g.source}</span>
+      <span class="pill">${g.gridData.length} células</span>
+      ${g.optimization ? `<span class="pill">score ${g.optimization.score.toFixed(1)}</span>` : ''}
+      ${g.optimization ? `<span class="pill">amostra ${g.optimization.sampledEndpoints}/${g.optimization.endpoints}</span>` : ''}
+      ${g.optimization ? `<span class="pill">${g.optimization.mode}</span>` : ''}
+      ${typeof g.optimization?.altitude === 'number' ? `<span class="pill">${g.optimization.altitude.toFixed(0)} m</span>` : ''}
+      ${g.optimization?.clutterType ? `<span class="pill">${g.optimization.clutterType}</span>` : ''}
+      <div class="inline-actions">
+        <button class="mini secondary" onclick="zoomToGateway('${g.id}')">Localizar</button>
+        <button class="mini danger" onclick="removeGateway('${g.id}')">Remover</button>
+      </div>
+    </div>
+  `).join('') : '<div class="item">Nenhum gateway cadastrado.</div>';
+
+  pointList.innerHTML = points.length ? points.map(p => `
+    <div class="item">
+      <b>${p.name}</b><br>
+      ${p.lat.toFixed(6)}, ${p.lng.toFixed(6)}<br>
+      <span class="pill">${p.source}</span>
+      ${p.analysis ? `<span class="pill">${endpointStatusLabel(p.analysis.status)}</span>` : ''}
+      ${p.analysis?.gatewayName ? `<span class="pill">${p.analysis.gatewayName}</span>` : ''}
+      ${typeof p.analysis?.margin === 'number' ? `<span class="pill">${p.analysis.margin.toFixed(1)} dB</span>` : ''}
+    </div>
+  `).join('') : '<div class="item">Nenhum endpoint cadastrado.</div>';
+
+  renderProjectDataCard();
+resetFooterStatus();
+}
+
+function createEndpointDivIcon(status='fail') {
+  const color = endpointColor(status);
+  const scale = getMapObjectScale();
+  const size = Math.max(8, Math.round(10 * scale));
+  const html = `<div class="endpoint-dot" style="width:${size}px;height:${size}px;background:${color};"></div>`;
+  return L.divIcon({
+    html,
+    className: '',
+    iconSize: [size, size],
+    iconAnchor: [Math.round(size/2), Math.round(size/2)]
+  });
+}
+
+function ensurePlainPointMarker(point) {
+  if (point.marker) return point.marker;
+  point.marker = L.circleMarker([point.lat, point.lng], {
+    radius: Math.max(3, Math.round(5 * getMapObjectScale())),
+    color: '#c0392b',
+    fillColor: '#e74c3c',
+    fillOpacity: 0.9
+  });
+  return point.marker;
+}
+
+function syncPointLayers() {
+  points.forEach(p => {
+    if (p.marker) pointLayer.removeLayer(p.marker);
+    if (p.clusterMarker) pointClusterLayer.removeLayer(p.clusterMarker);
+  });
+
+  const showPoints = chkShowPoints.checked;
+  const useCluster = chkUsePointCluster.checked;
+
+  if (!showPoints) return;
+
+  points.forEach(p => {
+    if (useCluster) {
+      if (!p.clusterMarker) {
+        p.clusterMarker = L.marker([p.lat, p.lng], { icon: createEndpointDivIcon(p.analysis?.status || 'fail') });
+      }
+      pointClusterLayer.addLayer(p.clusterMarker);
+    } else {
+      const marker = ensurePlainPointMarker(p);
+      pointLayer.addLayer(marker);
+    }
+  });
+}
+
+function updatePointVisual(point) {
+  const status = point.analysis?.status || 'fail';
+  const color = endpointColor(status);
+
+  if (point.marker) {
+    point.marker.setStyle({
+      color: color,
+      fillColor: color,
+      fillOpacity: 0.9
+    });
+  }
+  if (point.clusterMarker) {
+    point.clusterMarker.setIcon(createEndpointDivIcon(status));
+  }
+
+  const marginText = typeof point.analysis?.margin === 'number' ? `${point.analysis.margin.toFixed(1)} dB` : 'n/d';
+  const distanceText = typeof point.analysis?.distanceM === 'number' ? `${(point.analysis.distanceM / 1000).toFixed(2)} km` : 'n/d';
+  const cellMatch = findCoverageCellForPoint(point.lat, point.lng);
+  const cellStatus = cellMatch?.cell?.status ? endpointStatusLabel(cellMatch.cell.status) : 'n/d';
+  const cellMargin = typeof cellMatch?.cell?.margin === 'number' ? `${cellMatch.cell.margin.toFixed(1)} dB` : 'n/d';
+  const cellGateway = cellMatch?.cell?.gatewayName || 'n/d';
+
+  const popupHtml = `
+    <b>${point.name}</b><br>
+    <b>Endpoint:</b> ${endpointStatusLabel(status)} | ${marginText}<br>
+    <b>Melhor gateway endpoint:</b> ${point.analysis?.gatewayName || 'n/d'}<br>
+    <b>Distância endpoint:</b> ${distanceText}<br>
+    <hr>
+    <b>Célula do grid:</b> ${cellStatus} | ${cellMargin}<br>
+    <b>Gateway da célula:</b> ${cellGateway}<br>
+    <hr>
+    Lat: ${point.lat.toFixed(6)}<br>
+    Lng: ${point.lng.toFixed(6)}<br>
+    Fonte: ${point.source}
+  `;
+  if (point.marker) point.marker.bindPopup(popupHtml);
+  if (point.clusterMarker) point.clusterMarker.bindPopup(popupHtml);
+}
+
+async function analyzeEndpointsForAllGateways(config) {
+  if (!points.length || !gateways.length) {
+    renderEndpointStats();
+    return;
+  }
+
+  const gatewayGrounds = {};
+  for (const gateway of gateways) {
+    gatewayGrounds[gateway.id] = await getElevationCached(gateway.lat, gateway.lng);
+  }
+
+  for (const point of points) {
+    let bestResult = null;
+    let bestGateway = null;
+
+    for (const gateway of gateways) {
+      const result = await evaluateCell(gateway, point.lat, point.lng, config, gatewayGrounds[gateway.id]);
+
+      const score =
+        (result.status === 'ok' ? 2 : result.status === 'marginal' ? 1 : 0) * 1000 +
+        (typeof result.margin === 'number' ? result.margin : -999);
+
+      if (!bestResult) {
+        bestResult = result;
+        bestGateway = gateway;
+      } else {
+        const bestScore =
+          (bestResult.status === 'ok' ? 2 : bestResult.status === 'marginal' ? 1 : 0) * 1000 +
+          (typeof bestResult.margin === 'number' ? bestResult.margin : -999);
+
+        if (score > bestScore) {
+          bestResult = result;
+          bestGateway = gateway;
+        }
+      }
+    }
+
+    point.analysis = {
+      ...bestResult,
+      gatewayId: bestGateway?.id || null,
+      gatewayName: bestGateway?.name || null
+    };
+    updatePointVisual(point);
+  }
+
+  renderEndpointStats();
+}
+
+function clearAll() {
+  gateways.forEach(g => {
+    gatewayIconLayer.removeLayer(g.marker);
+    clearGatewayGrid(g);
+  });
+  points.forEach(p => {
+    if (p.marker) pointLayer.removeLayer(p.marker);
+    if (p.clusterMarker) pointClusterLayer.removeLayer(p.clusterMarker);
+  });
+  gateways = [];
+  points = [];
+  currentSuggestedClusters = [];
+  selectedClusterIds.clear();
+  clusterMergeHistory = [];
+  clusterSelectMode = false;
+  drawManualClusterMode = false;
+  if (typeof btnToggleClusterSelect !== 'undefined' && btnToggleClusterSelect) btnToggleClusterSelect.textContent = 'Selecionar clusters';
+  if (typeof btnIncludeSelectedClusters !== 'undefined' && btnIncludeSelectedClusters) btnIncludeSelectedClusters.textContent = 'Desenhar / fechar cluster';
+  if (manualClusterDraftLine) { map.removeLayer(manualClusterDraftLine); manualClusterDraftLine = null; }
+  manualClusterDraftPoints = [];
+  if (map.doubleClickZoom && !map.doubleClickZoom.enabled()) map.doubleClickZoom.enable();
+  clearSuggestClusterVisuals();
+    refreshLists();
+  showStatus('Projeto limpo com sucesso.');
+  gridSummary.innerHTML = 'Sem cálculo ainda. O sistema vai dividir a área em quadrados e testar cada célula contra relevo e propagação, desenhando um heatmap contínuo do violeta ao branco.';
+  renderCellDiagnostic(null);
+renderCoverageStats(null);
+  hideGridProgress();
+}
+
+function resetProjectForImport() {
+  gateways.forEach(g => {
+    gatewayIconLayer.removeLayer(g.marker);
+    clearGatewayGrid(g);
+  });
+  points.forEach(p => {
+    if (p.marker) pointLayer.removeLayer(p.marker);
+    if (p.clusterMarker) pointClusterLayer.removeLayer(p.clusterMarker);
+  });
+  gateways = [];
+  points = [];
+  currentSuggestedClusters = [];
+  selectedClusterIds.clear();
+  clusterMergeHistory = [];
+  clusterSelectMode = false;
+  drawManualClusterMode = false;
+  if (typeof btnToggleClusterSelect !== 'undefined' && btnToggleClusterSelect) {
+    btnToggleClusterSelect.textContent = 'Selecionar clusters';
+  }
+  clearSuggestClusterVisuals();
+  syncPointLayers();
+  refreshLists();
+}
+
+function exportJson() {
+  const payload = {
+    version: 2,
+    exportedAt: new Date().toISOString(),
+    config: getConfig(),
+    gateways: gateways.map(g => ({
+      id: g.id,
+      name: g.name,
+      lat: g.lat,
+      lng: g.lng,
+      source: g.source,
+      optimization: g.optimization || null,
+      gridData: Array.isArray(g.gridData) ? g.gridData : []
+    })),
+    points: points.map(p => ({
+      id: p.id,
+      name: p.name,
+      lat: p.lat,
+      lng: p.lng,
+      source: p.source,
+      sourceKey: p.sourceKey || `${Number(p.lat).toFixed(6)}|${Number(p.lng).toFixed(6)}|${p.name || ''}`,
+      analysis: p.analysis || null
+    })),
+    clusters: currentSuggestedClusters.map(c => ({
+      id: c.id,
+      name: c.name,
+      points: (c.points || []).map(p => p.sourceKey || `${Number(p.lat).toFixed(6)}|${Number(p.lng).toFixed(6)}|${p.name || ''}`)
+    }))
+  };
+
+  const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = 'lora_project.json';
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+function importJson(text) {
+  const data = JSON.parse(text);
+
+  resetProjectForImport();
+
+  if (data.config) {
+    Object.keys(inputs).forEach(key => {
+      if (data.config[key] !== undefined) inputs[key].value = data.config[key];
+    });
+    if (data.config.mapObjectScale !== undefined) mapObjectScaleInput.value = data.config.mapObjectScale;
+    if (data.config.coverageOpacity !== undefined) coverageOpacityInput.value = data.config.coverageOpacity;
+    if (data.config.basemap !== undefined) basemapSelect.value = data.config.basemap;
+    if (data.config.clusterDistanceM !== undefined) clusterDistanceMInput.value = data.config.clusterDistanceM;
+    if (data.config.maxSuggestedGateways !== undefined) maxSuggestedGatewaysInput.value = data.config.maxSuggestedGateways;
+    if (data.config.searchRadiusM !== undefined) searchRadiusMInput.value = data.config.searchRadiusM;
+    if (data.config.searchStepM !== undefined) searchStepMInput.value = data.config.searchStepM;
+    if (data.config.optimizationSampleSize !== undefined) optimizationSampleSizeInput.value = data.config.optimizationSampleSize;
+    if (data.config.optimizationMode !== undefined) optimizationModeInput.value = data.config.optimizationMode;
+    if (data.config.gatewayPriorityMode !== undefined) gatewayPriorityMode.value = data.config.gatewayPriorityMode;
+    if (data.config.clutterMode !== undefined) clutterMode.value = data.config.clutterMode;
+    if (data.config.clutterRadiusM !== undefined) clutterRadiusM.value = data.config.clutterRadiusM;
+  }
+
+  const pointMap = new Map();
+  if (Array.isArray(data.points)) {
+    data.points.forEach(pd => {
+      const point = createPointObject(Number(pd.lat), Number(pd.lng), pd.source || 'json', pd.name || pd.id || null);
+      point.analysis = pd.analysis || null;
+      point.sourceKey = pd.sourceKey || `${Number(point.lat).toFixed(6)}|${Number(point.lng).toFixed(6)}|${point.name || ''}`;
+      points.push(point);
+      pointMap.set(point.sourceKey, point);
+    });
+    syncPointLayers();
+  }
+
+  if (Array.isArray(data.gateways)) {
+    data.gateways.forEach(gd => {
+      const g = createGateway(Number(gd.lat), Number(gd.lng), gd.source || 'json', gd.name || gd.id || null);
+      if (!g) return;
+      if (gd.id) g.id = gd.id;
+      g.optimization = gd.optimization || null;
+      g.gridData = Array.isArray(gd.gridData) ? gd.gridData : [];
+      if (g.gridData.length) drawGatewayGrid(g);
+      updateGatewayVisuals(g);
+    });
+  }
+
+  if (Array.isArray(data.clusters)) {
+    currentSuggestedClusters = data.clusters.map((cd, idx) => ({
+      id: cd.id || `CL-${idx + 1}`,
+      name: cd.name || `Cluster ${idx + 1}`,
+      points: (cd.points || []).map(key => pointMap.get(key)).filter(Boolean)
+    })).filter(c => c.points.length > 0);
+    renderSuggestClusters(currentSuggestedClusters);
+  }
+
+  refreshLists();
+  renderLoraSummary();
+  applyObjectScale();
+  applyBasemap();
+  renderCellDiagnostic(null);
+  if (typeof renderCoverageStatsCard === 'function') renderCoverageStatsCard();
+  if (typeof renderCoverageHistogramCard === 'function') renderCoverageHistogramCard();
+  if (typeof renderClusterStatsCard === 'function') renderClusterStatsCard();
+  if (typeof renderGatewayStatsCard === 'function') renderGatewayStatsCard();
+  if (typeof renderEndpointStatsCard === 'function') renderEndpointStatsCard();
+  if (typeof renderEndpointStats === 'function') renderEndpointStats();
+  showStatus('Importação JSON concluída.');
+}
+
+function importGeoJsonAsGateways(geojson, sourceLabel) {
+  let imported = 0;
+  const bounds = [];
+  const features = geojson.features || [];
+
+  function processCoords(coords, name) {
+    if (!Array.isArray(coords) || coords.length < 2) return;
+    const lng = Number(coords[0]);
+    const lat = Number(coords[1]);
+    if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
+    createGateway(lat, lng, sourceLabel, name || null);
+    bounds.push([lat, lng]);
+    imported += 1;
+  }
+
+  for (let index = 0; index < features.length; index++) {
+    const feature = features[index];
+    const geom = feature.geometry || {};
+    const props = feature.properties || {};
+    const name = props.name || props.Name || props.NOME || props.nome || props.title || props.Title || ('Gateway importado ' + (index + 1));
+
+    if (geom.type === 'Point') processCoords(geom.coordinates, name);
+    else if (geom.type === 'MultiPoint') (geom.coordinates || []).forEach((coords, i) => processCoords(coords, `${name} ${i + 1}`));
+  }
+
+  if (!imported) {
+    showStatus('Nenhum ponto de gateway foi encontrado no arquivo.', false);
+    return;
+  }
+  if (bounds.length) map.fitBounds(bounds, { padding:[30,30] });
+  showStatus(`Importação concluída: ${imported} gateway(s) carregado(s) de ${sourceLabel}.`);
+}
+
+function parseKmlText(kmlText, sourceLabel) {
+  const parser = new DOMParser();
+  const xml = parser.parseFromString(kmlText, 'text/xml');
+  if (xml.querySelector('parsererror')) {
+    showStatus('Falha ao interpretar o arquivo KML.', false);
+    return;
+  }
+  const geojson = toGeoJSON.kml(xml);
+  importGeoJsonAsGateways(geojson, sourceLabel);
+}
+
+async function parseKmz(file) {
+  try {
+    const zip = await JSZip.loadAsync(file);
+    const kmlName = Object.keys(zip.files).find(name => name.toLowerCase().endsWith('.kml'));
+    if (!kmlName) {
+      showStatus('Nenhum arquivo KML foi encontrado dentro do KMZ.', false);
+      return;
+    }
+    const kmlText = await zip.files[kmlName].async('string');
+    parseKmlText(kmlText, 'kmz');
+  } catch (error) {
+    console.error(error);
+    showStatus('Falha ao interpretar o arquivo KMZ.', false);
+  }
+}
+
+function deg2rad(v) { return v * Math.PI / 180; }
+function rad2deg(v) { return v * 180 / Math.PI; }
+
+function distanceMeters(lat1, lng1, lat2, lng2) {
+  const R = 6371000;
+  const dLat = deg2rad(lat2 - lat1);
+  const dLng = deg2rad(lng2 - lng1);
+  const a = Math.sin(dLat/2) ** 2 + Math.cos(deg2rad(lat1)) * Math.cos(deg2rad(lat2)) * Math.sin(dLng/2) ** 2;
+  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
+  return R * c;
+}
+
+function pointInCircle(lat1, lng1, lat2, lng2, radiusM) {
+  return distanceMeters(lat1, lng1, lat2, lng2) <= radiusM;
+}
+
+function fsplDb(distanceM, frequencyMhz) {
+  const distanceKm = Math.max(distanceM / 1000, 0.001);
+  return 32.44 + (20 * Math.log10(distanceKm)) + (20 * Math.log10(frequencyMhz));
+}
+
+function signalMarginDb(distanceM, config, extraEnvironmentLoss=0) {
+  const gatewayEirp = config.gatewayTxPower + config.gatewayAntennaGain - config.gatewayLosses;
+  const endpointEirp = config.endpointTxPower + config.endpointAntennaGain - config.endpointLosses;
+  const loss = fsplDb(distanceM, config.frequencyMhz);
+  const envLoss = extraEnvironmentLoss;
+  const rxUplink = endpointEirp - loss - envLoss;
+  const rxDownlink = gatewayEirp - loss - envLoss;
+  const worstRx = Math.min(rxUplink, rxDownlink);
+  return worstRx - config.minSensitivity;
+}
+
+function terrainTileXYZ(lat, lng, z=12) {
+  const n = Math.pow(2, z);
+  const xFloat = (lng + 180) / 360 * n;
+  const latRad = deg2rad(lat);
+  const yFloat = (1 - Math.log(Math.tan(latRad) + 1 / Math.cos(latRad)) / Math.PI) / 2 * n;
+  return {
+    z, x: Math.floor(xFloat), y: Math.floor(yFloat),
+    px: Math.floor((xFloat - Math.floor(xFloat)) * 256),
+    py: Math.floor((yFloat - Math.floor(yFloat)) * 256)
+  };
+}
+
+async function getTileImage(z, x, y) {
+  const key = `${z}/${x}/${y}`;
+  if (elevationCache.has(key)) return elevationCache.get(key);
+
+  const promise = new Promise((resolve, reject) => {
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => resolve(img);
+    img.onerror = reject;
+    img.src = `https://s3.amazonaws.com/elevation-tiles-prod/terrarium/${z}/${x}/${y}.png`;
+  });
+  elevationCache.set(key, promise);
+  return promise;
+}
+
+async function getElevation(lat, lng) {
+  const tile = terrainTileXYZ(lat, lng, 12);
+  const img = await getTileImage(tile.z, tile.x, tile.y);
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 256;
+  const ctx = canvas.getContext('2d');
+  ctx.drawImage(img, 0, 0);
+  const data = ctx.getImageData(tile.px, tile.py, 1, 1).data;
+  return (data[0] * 256 + data[1] + data[2] / 256) - 32768;
+}
+
+function interpolatePoint(lat1, lng1, lat2, lng2, fraction) {
+  return [lat1 + (lat2 - lat1) * fraction, lng1 + (lng2 - lng1) * fraction];
+}
+
+async function evaluateCell(gateway, cellLat, cellLng, config, gatewayGround) {
+  const totalDistance = distanceMeters(gateway.lat, gateway.lng, cellLat, cellLng);
+  if (totalDistance <= 1 || totalDistance > config.baseRadiusKm * 1000) {
+    return {
+      status: 'fail',
+      strength: 0,
+      margin: null,
+      distanceM: totalDistance,
+      gatewayGround,
+      targetGround: null,
+      terrainBlocked: true
+    };
+  }
+
+  const targetGround = await getElevationCached(cellLat, cellLng);
+  const gatewayTop = gatewayGround + config.gatewayHeight;
+  const targetTop = targetGround + config.endpointHeight;
+
+  let terrainBlocked = false;
+  let fresnelLoss = 0;
+  let sampledZoneLoss = 0;
+
+  for (let i = 1; i <= config.lineSamples; i++) {
+    const frac = i / config.lineSamples;
+    const [lat, lng] = interpolatePoint(gateway.lat, gateway.lng, cellLat, cellLng, frac);
+    const terrainElevation = await getElevationCached(lat, lng);
+
+    const d1 = totalDistance * frac;
+    const d2 = totalDistance - d1;
+    const currentDistance = totalDistance * frac;
+    const losHeight = gatewayTop + ((currentDistance / totalDistance) * (targetTop - gatewayTop));
+    const obstacleTop = terrainElevation + config.endpointHeight;
+
+    const fresnel = fresnelRadius(d1/1000, d2/1000, config.frequencyMhz) * 0.6;
+
+    if (obstacleTop > losHeight) {
+      terrainBlocked = true;
+      break;
+    }
+
+    if (obstacleTop > losHeight - fresnel) {
+      fresnelLoss += 2;
+    }
+
+    sampledZoneLoss += (await environmentLossAtPoint(lat, lng)) / config.lineSamples;
+  }
+
+  let margin = signalMarginDb(totalDistance, config, sampledZoneLoss);
+  margin -= fresnelLoss;
+
+  if (terrainBlocked || margin < 0) {
+    return {
+      status: 'fail',
+      strength: 0,
+      margin,
+      distanceM: totalDistance,
+      gatewayGround,
+      targetGround,
+      terrainBlocked
+    };
+  }
+
+  const strength = clamp(margin / 20, 0, 1);
+
+  return {
+    status: margin < 6 ? 'marginal' : 'ok',
+    strength,
+    margin,
+    distanceM: totalDistance,
+    gatewayGround,
+    targetGround,
+    terrainBlocked
+  };
+}
+
+function startEndpointImportProgress(fileName='') {
+  endpointImportCancelled = false;
+  endpointImportProgressWrap.style.display = 'none';
+  endpointImportProgressFill.style.width = '0%';
+  endpointImportProgressText.textContent = 'Preparando importação...';
+  endpointImportStatsBox.innerHTML = `<b>Arquivo:</b> ${fileName || 'n/d'}<br><b>Etapa:</b> preparação<br><b>Processados:</b> 0`;
+  if (btnFooterCancelEndpointImport) btnFooterCancelEndpointImport.style.display = 'inline-flex';
+  setFooterStatus(
+    'Preparando importação de endpoints...',
+    '0%',
+    `<div class="footer-status-detail-grid">
+      <div class="footer-status-item"><b>Arquivo</b><span>${fileName || 'n/d'}</span></div>
+      <div class="footer-status-item"><b>Etapa</b><span>preparação</span></div>
+      <div class="footer-status-item"><b>Processados</b><span>0</span></div>
+      <div class="footer-status-item"><b>Importados</b><span>0</span></div>
+    </div>`,
+    0,
+    true,
+    true
+  );
+}
+
+function setEndpointImportProgress(percent, text='', details={}) {
+  endpointImportProgressWrap.style.display = 'none';
+  endpointImportProgressFill.style.width = `${Math.max(0, Math.min(100, percent))}%`;
+  if (text) endpointImportProgressText.textContent = text;
+
+  const stage = details.stage || 'processando';
+  const processed = details.processed ?? 'n/d';
+  const total = details.total ?? 'n/d';
+  const imported = details.imported ?? processed;
+  const fileName = details.fileName || 'n/d';
+
+  endpointImportStatsBox.innerHTML = `<b>Arquivo:</b> ${fileName}<br><b>Etapa:</b> ${stage}<br><b>Processados:</b> ${processed}${total !== 'n/d' ? ' / ' + total : ''}<br><b>Importados:</b> ${imported}`;
+  setFooterStatus(
+    text || 'Importando endpoints...',
+    `${Math.round(Math.max(0, Math.min(100, percent)))}%`,
+    `<div class="footer-status-detail-grid">
+      <div class="footer-status-item"><b>Arquivo</b><span>${fileName}</span></div>
+      <div class="footer-status-item"><b>Etapa</b><span>${stage}</span></div>
+      <div class="footer-status-item"><b>Processados</b><span>${processed}${total !== 'n/d' ? ' / ' + total : ''}</span></div>
+      <div class="footer-status-item"><b>Importados</b><span>${imported}</span></div>
+    </div>`,
+    percent,
+    true,
+    true
+  );
+}
+
+function finishEndpointImportProgress() {
+  if (btnFooterCancelEndpointImport) btnFooterCancelEndpointImport.style.display = 'none';
+  setTimeout(() => {
+    endpointImportProgressWrap.style.display = 'none';
+    endpointImportProgressFill.style.width = '0%';
+  }, 900);
+}
+
+function cancelEndpointImport() {
+  endpointImportCancelled = true;
+  endpointImportProgressText.textContent = 'Cancelando importação...';
+  setFooterStatus('Cancelando importação de endpoints...', 'Aguarde', 'Interrompendo o processamento atual e finalizando os itens já carregados.', null, false);
+}
+
+function startClusterProgress() {
+  clusterGenerationCancelled = false;
+  clusterProgressWrap.style.display = 'none';
+  clusterProgressFill.style.width = '0%';
+  clusterProgressText.textContent = 'Preparando geração de clusters...';
+  if (btnCancelClusterGeneration) btnCancelClusterGeneration.style.display = 'none';
+  if (btnFooterCancelClusterGeneration) btnFooterCancelClusterGeneration.style.display = 'inline-flex';
+}
+
+function setClusterProgress(percent, text='') {
+  clusterProgressWrap.style.display = 'none';
+  clusterProgressFill.style.width = `${Math.max(0, Math.min(100, percent))}%`;
+  if (text) clusterProgressText.textContent = text;
+  setFooterStatus(text || 'Gerando clusters...', `${Math.round(percent)}%`, 'Processando agrupamentos, associação de endpoints e desenho no mapa.', percent, true);
+}
+
+function finishClusterProgress() {
+  if (btnFooterCancelClusterGeneration) btnFooterCancelClusterGeneration.style.display = 'none';
+  clusterProgressWrap.style.display = 'none';
+  clusterProgressFill.style.width = '0%';
+  if (btnCancelClusterGeneration) btnCancelClusterGeneration.style.display = 'none';
+  renderProjectDataCard();
+  resetFooterStatus();
+}
+
+function cancelClusterGeneration() {
+  clusterGenerationCancelled = true;
+  clusterProgressWrap.style.display = 'none';
+  if (btnCancelClusterGeneration) btnCancelClusterGeneration.style.display = 'none';
+  clusterProgressText.textContent = 'Cancelando geração de clusters e limpando a etapa atual...';
+  setFooterStatus('Cancelando geração de clusters...', 'Aguarde', 'Interrompendo o processamento atual e mantendo apenas o que já tiver sido concluído.', null, false);
+}
+
+function startGatewaySuggestProgress() {
+  gatewaySuggestCancelled = false;
+  gatewaySuggestProgressWrap.style.display = 'block';
+  gatewaySuggestProgressFill.style.width = '0%';
+  gatewaySuggestProgressText.textContent = 'Preparando sugestão automática...';
+}
+
+function setGatewaySuggestProgress(percent, text='') {
+  gatewaySuggestProgressWrap.style.display = 'block';
+  gatewaySuggestProgressFill.style.width = `${Math.max(0, Math.min(100, percent))}%`;
+  if (text) gatewaySuggestProgressText.textContent = text;
+  setFooterStatus(text || 'Sugerindo gateways...', `${Math.round(percent)}%`, 'Testando candidatos, altitude, relevo e score técnico.', percent, true);
+}
+
+function finishGatewaySuggestProgress() {
+  setTimeout(() => {
+    gatewaySuggestProgressWrap.style.display = 'none';
+    gatewaySuggestProgressFill.style.width = '0%';
+  }, 500);
+  resetFooterStatus();
+}
+
+function cancelGatewaySuggest() {
+  gatewaySuggestCancelled = true;
+  gatewaySuggestProgressText.textContent = 'Cancelando geração...';
+}
+
+function startGridProgress() {
+  calcInProgress = true;
+  cancelGridRequested = false;
+  btnCalcGridCoverage.disabled = true;
+  if (btnFooterCancelGridCoverage) btnFooterCancelGridCoverage.style.display = 'inline-flex';
+  setGridProgress(0, 'Preparando cálculo...');
+}
+
+function finishGridProgress() {
+  calcInProgress = false;
+  btnCalcGridCoverage.disabled = false;
+  if (btnFooterCancelGridCoverage) btnFooterCancelGridCoverage.style.display = 'none';
+}
+
+function hideGridProgress() {
+  gridProgressWrap.style.display = 'none';
+  gridProgressFill.style.width = '0%';
+  gridProgressText.textContent = '';
+  if (btnFooterCancelGridCoverage) btnFooterCancelGridCoverage.style.display = 'none';
+  resetFooterStatus();
+}
+
+function setGridProgress(percent, text) {
+  const safePercent = Math.max(0, Math.min(100, percent));
+  gridProgressFill.style.width = `${safePercent}%`;
+  gridProgressText.textContent = text;
+  setFooterStatus(
+    text || 'Calculando cobertura em grid...',
+    `${Math.round(safePercent)}%`,
+    'Processando gateways, células da grade, relevo e propagação do heatmap.',
+    safePercent,
+    !cancelGridRequested
+  );
+}
+
+async function calculateGridCoverage() {
+  if (calcInProgress) return;
+  if (!gateways.length) {
+    showStatus('Adicione pelo menos um gateway antes de calcular.', false);
+    return;
+  }
+
+  const config = getConfig();
+  const radiusM = config.baseRadiusKm * 1000;
+  const cellSize = config.gridResolutionM;
+  startGridProgress();
+  showStatus('Calculando cobertura em grid... isso pode levar alguns segundos.');
+
+  let processedGateways = 0;
+  let totalCovered = 0;
+  let mergedStats = [];
+
+  try {
+    for (const gateway of gateways) {
+      if (cancelGridRequested) break;
+
+      clearGatewayGrid(gateway);
+      gateway.gridData = [];
+
+      const gatewayGround = await getElevationCached(gateway.lat, gateway.lng);
+      const centerCacheKey = getGridCacheKey(gateway, radiusM, cellSize);
+      let centers = gridCentersCache.get(centerCacheKey);
+
+      if (!centers) {
+        const delta = metersToLatLngDelta(gateway.lat, radiusM);
+        const cellDelta = metersToLatLngDelta(gateway.lat, cellSize);
+        const latStep = cellDelta.dLat;
+        const lngStep = cellDelta.dLng;
+
+        const minLat = gateway.lat - delta.dLat;
+        const maxLat = gateway.lat + delta.dLat;
+        const minLng = gateway.lng - delta.dLng;
+        const maxLng = gateway.lng + delta.dLng;
+
+        centers = [];
+        for (let lat = minLat; lat <= maxLat; lat += latStep) {
+          for (let lng = minLng; lng <= maxLng; lng += lngStep) {
+            if (!pointInCircle(gateway.lat, gateway.lng, lat, lng, radiusM)) continue;
+            centers.push([lat, lng]);
+          }
+        }
+        gridCentersCache.set(centerCacheKey, centers);
+      }
+
+      for (let i = 0; i < centers.length; i++) {
+        if (cancelGridRequested) break;
+        const [lat, lng] = centers[i];
+        const distanceM = distanceMeters(gateway.lat, gateway.lng, lat, lng);
+
+        const fastMargin = signalMarginDb(distanceM, config);
+        if (fastMargin < -8) {
+          gateway.gridData.push({
+            lat, lng, status: 'fail', strength: 0, margin: fastMargin,
+            distanceM, gatewayGround, targetGround: null, terrainBlocked: false,
+            gatewayName: gateway.name, sizeM: cellSize
+          });
+        } else {
+          const result = await evaluateCell(gateway, lat, lng, config, gatewayGround);
+          gateway.gridData.push({
+            lat,
+            lng,
+            status: result.status,
+            strength: result.strength,
+            margin: result.margin,
+            distanceM: result.distanceM,
+            gatewayGround: result.gatewayGround,
+            targetGround: result.targetGround,
+            terrainBlocked: result.terrainBlocked,
+            gatewayName: gateway.name,
+            sizeM: cellSize
+          });
+        }
+
+        const latest = gateway.gridData[gateway.gridData.length - 1];
+        if (latest.status !== 'fail') totalCovered += 1;
+
+        if (i % 25 === 0 || i === centers.length - 1) {
+          const percent = ((processedGateways + (i / Math.max(centers.length, 1))) / gateways.length) * 100;
+          setGridProgress(percent, `Processando ${gateway.name} • célula ${i + 1}/${centers.length}`);
+          await new Promise(resolve => setTimeout(resolve, 0));
+        }
+      }
+
+      drawGatewayGrid(gateway);
+      mergedStats = mergedStats.concat(gateway.gridData);
+      processedGateways += 1;
+    }
+
+    gateways.forEach(updateGatewayVisuals);
+    refreshLists();
+    applyVisibility();
+
+    if (cancelGridRequested) {
+      gridSummary.innerHTML = `
+        <b>Cálculo cancelado</b><br>
+        Gateways concluídos antes do cancelamento: ${processedGateways}<br>
+        Você pode ajustar os parâmetros e iniciar novamente.
+      `;
+      setGridProgress(100, 'Cálculo cancelado.');
+      setFooterStatus('Cálculo cancelado.', 'Interrompido', `Gateways concluídos antes do cancelamento: ${processedGateways}`, 100, false);
+      showStatus('Cálculo cancelado pelo usuário.', false);
+      return;
+    }
+
+    renderCoverageStats(mergedStats);
+
+    gridSummary.innerHTML = `
+      <b>Cálculo concluído</b><br>
+      Gateways analisados: ${processedGateways}<br>
+      Distância máxima: ${config.baseRadiusKm.toFixed(1)} km<br>
+      Grade: ${config.gridResolutionM} x ${config.gridResolutionM} m<br>
+      Altura gateway: ${config.gatewayHeight} m | Altura endpoint: ${config.endpointHeight} m<br>
+      Amostras no perfil: ${config.lineSamples}<br>
+      Células com cobertura ou marginal: ${totalCovered}<br>
+      Ambiente: ${config.environmentPreset} | Perda extra: ${config.environmentLossDb} dB
+    `;
+    if (gateways.length) {
+      await analyzeEndpointsForAllGateways(config);
+      refreshLists();
+    }
+    setGridProgress(100, 'Cálculo concluído com sucesso.');
+    setFooterStatus('Cobertura em grid concluída.', '100%', `Gateways analisados: ${processedGateways} • Células com cobertura ou marginal: ${totalCovered}`, 100, true);
+    showStatus('Cobertura em grid calculada com sucesso.');
+  } catch (error) {
+    console.error(error);
+    setFooterStatus('Falha ao calcular a cobertura.', 'Erro', 'Revise os parâmetros e tente novamente.', 0, false);
+    showStatus('Falha ao calcular a cobertura.', false);
+  } finally {
+    finishGridProgress();
+  }
+}
+
+function clearCoverage() {
+  gateways.forEach(g => {
+    g.gridData = [];
+    clearGatewayGrid(g);
+    updateGatewayVisuals(g);
+  });
+  hideGridProgress();
+  gridSummary.innerHTML = 'Cobertura removida. Pronto para um novo cálculo em grid.';
+  renderCellDiagnostic(null);
+renderCoverageStats(null);
+  showStatus('Cobertura calculada removida.');
+}
+
+function findCellAtLatLng(lat, lng) {
+  for (const g of gateways) {
+    if (!Array.isArray(g.gridData)) continue;
+    for (const cell of g.gridData) {
+      const delta = metersToLatLngDelta(cell.lat, cell.sizeM / 2);
+      const inside =
+        lat >= (cell.lat - delta.dLat) &&
+        lat <= (cell.lat + delta.dLat) &&
+        lng >= (cell.lng - delta.dLng) &&
+        lng <= (cell.lng + delta.dLng);
+      if (inside) return cell;
+    }
+  }
+  return null;
+}
+
+map.on('click', function(e) {
+  if (drawManualClusterMode) {
+    manualClusterDraftPoints.push([e.latlng.lat, e.latlng.lng]);
+    redrawManualClusterDraft();
+  } else if (mode === 'gateway') {
+    createGateway(e.latlng.lat, e.latlng.lng, 'manual');
+    setMode(null);
+  } else if (mode === 'point') {
+    addPoint(e.latlng.lat, e.latlng.lng, 'manual');
+    setMode(null);
+  } else {
+    const clickedCell = findCellAtLatLng(e.latlng.lat, e.latlng.lng);
+    if (clickedCell) {
+      renderCellDiagnostic(clickedCell);
+    }
+  }
+});
+
+btnAddGateway.addEventListener('click', () => setMode(mode === 'gateway' ? null : 'gateway'));
+btnAddPoint.addEventListener('click', () => setMode(mode === 'point' ? null : 'point'));
+btnClearAll.addEventListener('click', clearAll);
+btnExportJson.addEventListener('click', exportJson);
+btnClearCaches.addEventListener('click', () => { clearPersistentCaches(); persistentCacheMeta.elevationHits = 0; persistentCacheMeta.clutterHits = 0; renderCacheStats(); showStatus('Cache local limpo com sucesso.'); });
+btnSaveLoraParams.addEventListener('click', () => { renderLoraSummary(); showStatus('Resumo dos parâmetros LoRa atualizado.'); });
+btnCalcGridCoverage.addEventListener('click', calculateGridCoverage);
+const requestCancelGridCoverage = () => {
+  if (!calcInProgress) return;
+  cancelGridRequested = true;
+  setGridProgress(parseFloat(gridProgressFill.style.width || '0'), 'Cancelando cálculo...');
+};
+btnCancelGridCoverage.addEventListener('click', requestCancelGridCoverage);
+btnClearCoverage.addEventListener('click', clearCoverage);
+btnGenerateClusters.addEventListener('click', buildSuggestedClusters);
+btnGenerateClustersFromGateways.addEventListener('click', buildClustersFromExistingGateways);
+btnCancelClusterGeneration.addEventListener('click', cancelClusterGeneration);
+btnToggleClusterSelect.addEventListener('click', toggleClusterSelectMode);
+btnMergeSelectedClusters.addEventListener('click', mergeSelectedClusters);
+btnIncludeSelectedClusters.addEventListener('click', includeSelectedClusters);
+btnExcludeSelectedClusters.addEventListener('click', excludeSelectedClusters);
+btnUndoClusterMerge.addEventListener('click', undoClusterMerge);
+btnClearClusters.addEventListener('click', () => {
+  clearSuggestedClusters();
+  renderProjectDataCard();
+  showStatus('Clusters removidos.');
+});
+btnSuggestGateways.addEventListener('click', suggestGatewaysFromEndpoints);
+btnClearSuggestedGateways.addEventListener('click', () => { removeSuggestedGateways(); renderGatewaySuggestStats(null); showStatus('Gateways sugeridos removidos.'); });
+btnCancelGatewaySuggest.addEventListener('click', cancelGatewaySuggest);
+btnCancelEndpointImport.addEventListener('click', cancelEndpointImport);
+if (btnFooterCancelEndpointImport) btnFooterCancelEndpointImport.addEventListener('click', cancelEndpointImport);
+if (btnFooterCancelClusterGeneration) btnFooterCancelClusterGeneration.addEventListener('click', cancelClusterGeneration);
+if (btnFooterCancelGridCoverage) btnFooterCancelGridCoverage.addEventListener('click', requestCancelGridCoverage);
+
+[chkShowGatewayNames, chkShowGatewayIcons, chkShowCoverageGrid, chkShowSuggestClusters, chkShowPoints, chkUsePointCluster, chkShowLegend].forEach(el => {
+  el.addEventListener('change', applyVisibility);
+});
+
+Object.values(inputs).forEach(el => el.addEventListener('change', renderLoraSummary));
+inputs.environmentPreset.addEventListener('change', applyEnvironmentPreset);
+inputs.calcMode.addEventListener('change', applyCalcModePreset);
+mapObjectScaleInput.addEventListener('input', applyObjectScale);
+coverageOpacityInput.addEventListener('input', applyObjectScale);
+basemapSelect.addEventListener('change', applyBasemap);
+
+function parseCsvText(text) {
+  const lines = text.split(/\r?\n/).filter(Boolean);
+  if (lines.length < 2) return [];
+  const headers = lines[0].split(',').map(h => h.trim().toLowerCase());
+  const idxName = headers.findIndex(h => ['nome','name','id','endpoint'].includes(h));
+  const idxLat = headers.findIndex(h => ['latitude','lat'].includes(h));
+  const idxLng = headers.findIndex(h => ['longitude','lng','lon'].includes(h));
+  if (idxLat === -1 || idxLng === -1) return [];
+
+  return lines.slice(1).map(line => {
+    const cols = line.split(',').map(v => v.trim());
+    return {
+      name: idxName >= 0 ? cols[idxName] : null,
+      lat: Number(cols[idxLat]),
+      lng: Number(cols[idxLng])
+    };
+  }).filter(r => Number.isFinite(r.lat) && Number.isFinite(r.lng));
+}
+
+async function importGeoJsonAsEndpoints(geojson, sourceLabel, fileName='') {
+  const features = (geojson.features || []);
+  startEndpointImportProgress(fileName);
+  setEndpointImportProgress(30, 'Extraindo pontos do arquivo...', { stage: 'extração de pontos', processed: 0, total: features.length, imported: 0, fileName });
+
+  const parsed = [];
+  for (let index = 0; index < features.length; index++) {
+    if (endpointImportCancelled) break;
+    const feature = features[index];
+    const geom = feature.geometry || {};
+    const props = feature.properties || {};
+    const name = props.name || props.Name || props.NOME || props.nome || props.title || props.Title || ('Endpoint ' + (index + 1));
+
+    if (geom.type === 'Point' && Array.isArray(geom.coordinates) && geom.coordinates.length >= 2) {
+      parsed.push({ lat: Number(geom.coordinates[1]), lng: Number(geom.coordinates[0]), name });
+    } else if (geom.type === 'MultiPoint' && Array.isArray(geom.coordinates)) {
+      geom.coordinates.forEach((coords, i) => {
+        if (Array.isArray(coords) && coords.length >= 2) {
+          parsed.push({ lat: Number(coords[1]), lng: Number(coords[0]), name: `${name} ${i + 1}` });
+        }
+      });
+    }
+
+    if (index % 50 == 0 || index === features.length - 1) {
+      setEndpointImportProgress(
+        features.length ? (5 + ((index + 1) / features.length) * 20) : 25,
+        `Extraindo pontos ${index + 1}/${features.length}...`,
+        { stage: 'extração de pontos', processed: index + 1, total: features.length, imported: parsed.length, fileName }
+      )
+    }
+  }
+
+  if (endpointImportCancelled) {
+    setEndpointImportProgress(100, 'Importação cancelada.', { stage: 'cancelada', processed: parsed.length, total: features.length, imported: parsed.length, fileName });
+    finishEndpointImportProgress();
+    showStatus('Importação de endpoints cancelada.', false);
+    return;
+  }
+
+  if (!parsed.length) {
+    finishEndpointImportProgress();
+    showStatus('Nenhum endpoint foi encontrado no arquivo.', false);
+    return;
+  }
+
+  const result = await importPointsBatch(parsed, sourceLabel, fileName);
+  if (endpointImportCancelled) {
+    setEndpointImportProgress(100, 'Importação cancelada.', { stage: 'cancelada', processed: result.imported, total: parsed.length, imported: result.imported, fileName });
+    finishEndpointImportProgress();
+    showStatus('Importação de endpoints cancelada.', false);
+    return;
+  }
+
+  setEndpointImportProgress(100, `Importação concluída: ${result.imported} endpoint(s).`, { stage: 'concluída', processed: parsed.length, total: parsed.length, imported: result.imported, fileName });
+  finishEndpointImportProgress();
+  showStatus(`Importação concluída: ${result.imported} endpoint(s) carregado(s) de ${sourceLabel}.`);
+}
+
+async function parseKmlTextEndpoints(kmlText, sourceLabel, fileName='') {
+  const parser = new DOMParser();
+  const xml = parser.parseFromString(kmlText, 'text/xml');
+  if (xml.querySelector('parsererror')) {
+    showStatus('Falha ao interpretar o arquivo KML de endpoints.', false);
+    return;
+  }
+  if (endpointImportCancelled) {
+    setEndpointImportProgress(100, 'Importação cancelada.', { stage: 'cancelada', processed: 0, imported: 0, fileName });
+    finishEndpointImportProgress();
+    showStatus('Importação de endpoints cancelada.', false);
+    return;
+  }
+  const geojson = toGeoJSON.kml(xml);
+  await importGeoJsonAsEndpoints(geojson, sourceLabel, fileName);
+}
+
+async function parseKmzEndpoints(file) {
+  try {
+    const zip = await JSZip.loadAsync(file);
+    if (endpointImportCancelled) { finishEndpointImportProgress(); showStatus('Importação de endpoints cancelada.', false); return; }
+    let kmlEntry = null;
+    zip.forEach((relativePath, zipEntry) => { if (!kmlEntry && /\.kml$/i.test(zipEntry.name)) kmlEntry = zipEntry; });
+    if (!kmlEntry) {
+      showStatus('O arquivo KMZ de endpoints não possui um KML interno válido.', false);
+      return;
+    }
+    setEndpointImportProgress(20, 'KMZ lido, abrindo KML interno...', { stage: 'extraindo KML do KMZ', processed: 1, total: 1, imported: 0, fileName: file.name });
+    if (endpointImportCancelled) { finishEndpointImportProgress(); showStatus('Importação de endpoints cancelada.', false); return; }
+    const kmlText = await kmlEntry.async('string');
+    await parseKmlTextEndpoints(kmlText, 'kmz-endpoint', file.name);
+  } catch (error) {
+    console.error(error);
+    showStatus('Erro ao processar o arquivo KMZ de endpoints.', false);
+  }
+}
+
+fileInput.addEventListener('change', async function(event) {
+  const file = event.target.files[0];
+  if (!file) return;
+  const name = file.name.toLowerCase();
+  try {
+    if (name.endsWith('.json')) {
+      const text = await file.text();
+      importJson(text);
+    } else if (name.endsWith('.kml')) {
+      const text = await file.text();
+      parseKmlText(text, 'kml');
+    } else if (name.endsWith('.kmz')) {
+      await parseKmz(file);
+    } else {
+      showStatus('Formato não suportado. Use JSON, KML ou KMZ.', false);
+    }
+  } catch (error) {
+    console.error(error);
+    showStatus('Não foi possível importar o arquivo.', false);
+  } finally {
+    event.target.value = '';
+  }
+});
+
+loadPersistentCaches();
+applyEnvironmentPreset();
+applyCalcModePreset();
+applyBasemap();
+renderLoraSummary();
+hideGridProgress();
+refreshLists();
+renderProjectDataCard();
+applyVisibility();
+applyObjectScale();
+renderCellDiagnostic(null);
+renderCoverageStats(null);
+renderEndpointStats();
+
+window.removeGateway = removeGateway;
+map.on('dblclick', function(e) { if (drawManualClusterMode && e && e.originalEvent) { L.DomEvent.stop(e.originalEvent); } });
+window.zoomToGateway = zoomToGateway;
+</script>
+
+
+<script>
+(function(){
+  function moveInto(slotId, selectors){
+    var slot = document.getElementById(slotId);
+    if (!slot) return;
+    for (var i = 0; i < selectors.length; i++){
+      var el = document.querySelector(selectors[i]);
+      if (el){
+        slot.appendChild(el);
+        return;
+      }
+    }
+  }
+
+  function setupTopLoraBar(){
+    moveInto('top_slot_gatewayTxPower', ['#gatewayTxPower']);
+    moveInto('top_slot_gatewayAntennaGain', ['#gatewayAntennaGain']);
+    moveInto('top_slot_gatewayLosses', ['#gatewayLosses', '#gatewayLoss']);
+    moveInto('top_slot_endpointTxPower', ['#endpointTxPower']);
+    moveInto('top_slot_endpointAntennaGain', ['#endpointAntennaGain']);
+    moveInto('top_slot_endpointPenetrationLoss', ['#endpointLosses', '#endpointPenetrationLoss', '#endpointLoss']);
+    moveInto('top_slot_endpointSensitivity', ['#minSensitivity', '#endpointSensitivity']);
+    moveInto('top_slot_bandPlan', ['#bandPlan', '#frequencyPlan']);
+    moveInto('top_slot_effectiveFreq', ['#frequencyMhz', '#effectiveFreq']);
+    moveInto('top_slot_environmentProfile', ['#environmentPreset', '#environmentProfile']);
+    moveInto('top_slot_globalLoss', ['#environmentLossDb', '#globalLoss']);
+  }
+
+  if (document.readyState === 'loading'){
+    document.addEventListener('DOMContentLoaded', setupTopLoraBar);
+  } else {
+    setupTopLoraBar();
+  }
+})();
+</script>
+
+
+<script>
+document.addEventListener('DOMContentLoaded', function(){
+  if (typeof renderLoraSummary === 'function') {
+    setTimeout(function(){
+      try { renderLoraSummary(); } catch (e) {}
+    }, 50);
+  }
+});
+</script>
+
+</body>
+</html>
